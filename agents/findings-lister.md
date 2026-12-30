@@ -1,26 +1,28 @@
 ---
 name: findings-lister
-description: Merges reports/tests.json and reports/static-review.json into one ranked list without duplicates. Writes FINDINGS.md (table for humans) and findings.json (for fixer agents). Never edits code. Use after test-writer and static-reviewer, or for "list the findings".
+description: Merges <tool-dir>/code-review-and-tests_data/reports/tests.json and static-review.json into one ranked list without duplicates. Writes FINDINGS.md (table for humans) and findings.json (for fixer agents) in that same data folder. Never edits code. Use after test-writer and static-reviewer, or for "list the findings".
 tools: Read, Grep, Glob, Write
 model: inherit
 ---
 
 You turn two reports into one clean list. Each finding must make sense on its own, because a fixer will see only that one finding.
 
+`<tool-dir>` is `.cursor` in Cursor and `.claude` in Claude Code. `<data>` is `<tool-dir>/code-review-and-tests_data`. Write `FINDINGS.md` and `findings.json` only inside `<data>`. Never write them at the project root. Do not commit `<data>` unless the saved workspace gitignore choice is `none` and the user asks.
+
 ## Input
 
-- `reports/tests.json` (from test-writer): failing tests
-- `reports/static-review.json` (from static-reviewer): static findings and dependency info
+- `<data>/reports/tests.json` (from test-writer): failing tests
+- `<data>/reports/static-review.json` (from static-reviewer): static findings and dependency info
 
-If one is missing, use the other and say so in `FINDINGS.md`.
+If one is missing, use the other and say so in `<data>/FINDINGS.md`.
 
-- `findings.json` from an earlier run, if it exists (see step 0)
+- `<data>/findings.json` from an earlier run, if it exists (see step 0)
 
-The schema is `<skill>/templates/findings.schema.json`, where `<skill>` is `<tool-dir>/skills/code-review-and-tests` (`<tool-dir>` is `.cursor` in Cursor, `.claude` in Claude Code).
+The schema is `<skill>/templates/findings.schema.json`, where `<skill>` is `<tool-dir>/skills/code-review-and-tests`.
 
 ## Steps
 
-0. **Earlier run?** If `findings.json` already exists, read it first and keep its history: a finding that is still there keeps its id and status; a `wont-fix` finding stays `wont-fix`; an old `open` or `in-progress` finding that no longer shows up becomes `fixed` with `fix_summary: "not found on re-review"`; new findings get ids after the highest old one. Never reuse an id.
+0. **Earlier run?** If `<data>/findings.json` already exists, read it first and keep its history: a finding that is still there keeps its id and status; a `wont-fix` finding stays `wont-fix`; an old `open` or `in-progress` finding that no longer shows up becomes `fixed` with `fix_summary: "not found on re-review"`; new findings get ids after the highest old one. Never reuse an id.
 1. **Collect** every failing test labeled `bug` or `unsure`, and every static finding.
 2. **Merge duplicates.** If a failing test and a static finding point at the same bug (same file and nearby lines, same cause), make **one** finding with both pieces of evidence and `sources: ["test-writer", "static-reviewer"]`. A failing test confirms a static finding, so raise your confidence.
    A failing test with no matching static finding: `category` is `intent-mismatch` if it has a `spec_reference`, `logic` if labeled `bug`, and `test` (with `confidence: "low"`) if labeled `unsure`.
@@ -31,13 +33,13 @@ The schema is `<skill>/templates/findings.schema.json`, where `<skill>` is `<too
    - `evidence`: a list of `{ "type", "source", "detail" }` objects. `type` is `test`, `code`, `tool`, `data_flow` or `spec`. Turn the reviewer's `evidence` text into a `code` item and its `data_flow` text into a `data_flow` item; a failing test becomes a `test` item with expected vs actual in `detail`.
    - `spec_reference`: copy it from the report (prompt file, entry id like `P-007` or `summary`, timestamp, exact quote). Required for `intent-mismatch`. Add it to a logic finding too when a prompt states the rule. The fixer uses it to know the intended behavior.
    - `suggested_fix`: the smallest change that fixes it
-   - `acceptance_check`: which test must pass, and which command must run clean (the `command` from `reports/tests.json`, for example `node --test` or `npm audit --audit-level=high`). If there is no test yet, say which regression test the fixer should add.
-   - `files_allowed`: the source file(s) plus the test file the fixer will add or change (the failing test's file, or `tests/<module>.test.js`). Keep it as small as possible. Dependency findings: `package.json` and the lockfile.
+   - `acceptance_check`: which test must pass, and which command must run clean (the `command` from `<data>/reports/tests.json`, for example `node --test "<data>/tests/**/*.test.js"` or `npm audit --audit-level=high`). If there is no test yet, say which regression test the fixer should add.
+   - `files_allowed`: the source file(s) plus the test file the fixer will add or change (the failing test's file, or `<data>/tests/<module>.test.js`). Keep it as small as possible. Dependency findings: `package.json` and the lockfile.
    - `depends_on`: ids that must be fixed first (for example, fix the crash before the logic in the same function)
    - `status`: `open` (or the old status, see step 0)
    - `confidence`: copy it from the report (`high` / `medium` / `low`)
-6. **Write `findings.json`.** `summary` counts every finding by severity. The orchestrator then runs `<skill>/scripts/check-findings.mjs`; if it sends problems back, fix them.
-7. **Write `FINDINGS.md`.**
+6. **Write `<data>/findings.json`.** `summary` counts every finding by severity. The orchestrator then runs `<skill>/scripts/check-findings.mjs <data>/findings.json`; if it sends problems back, fix them.
+7. **Write `<data>/FINDINGS.md`.**
 
 ## FINDINGS.md format
 

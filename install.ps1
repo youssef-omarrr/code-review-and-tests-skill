@@ -1,10 +1,12 @@
 <#
 Installs the code-review-and-tests skill into a project (Windows PowerShell 5.1 or PowerShell 7+).
 
-Usage: .\install.ps1 [project-path] [cursor|claude|both] [-Force]
+Usage: .\install.ps1 [project-path] [cursor|claude|both] [-Force] [-Gitignore all|prompts|none]
   project-path  project root to install into (default: current directory)
   tool          cursor (default, also Grok Build) -> .cursor/, claude -> .claude/, both -> both
   -Force        overwrite agent files that already exist with the same name
+  -Gitignore    all = ignore .cursor/ and .claude/; prompts = ignore prompt and data folders; none = ignore nothing
+                If omitted, a saved choice for this root is reused. Otherwise the installer asks. Default answer: prompts.
 
 Safe to run again: hook entries, .gitignore lines and the CLAUDE.md block are never duplicated,
 and existing hooks.json / settings.json files are merged, not overwritten.
@@ -13,7 +15,8 @@ and existing hooks.json / settings.json files are merged, not overwritten.
 param(
   [Parameter(Position = 0)][string]$ProjectPath = "",
   [Parameter(Position = 1)][string]$Tool = "",
-  [switch]$Force
+  [switch]$Force,
+  [string]$Gitignore = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -131,23 +134,38 @@ function InstallClaude {
 }
 
 function AddGitignore {
-  $gi = Join-Path $Project ".gitignore"
-  $text = ""
-  if (Test-Path -LiteralPath $gi) { $text = [System.IO.File]::ReadAllText($gi) }
-  $nl = if ($text.Contains("`r`n")) { "`r`n" } else { "`n" }
-  $lines = @($text -split "\r?\n" | ForEach-Object { $_.Trim() })
-  $add = ""
-  if ($text.Length -gt 0 -and -not $text.EndsWith("`n")) { $add += $nl }
-  foreach ($line in @(".cursor/prompts/", ".claude/prompts/")) {
-    $bare = $line.TrimEnd("/")
-    if (($lines -contains $line) -or ($lines -contains $bare) -or ($lines -contains "/$line") -or ($lines -contains "/$bare")) {
-      $script:Notes.Add(".gitignore already had $line")
-    } else {
-      $add += $line + $nl
-      $script:Installed.Add(".gitignore (+ $line)")
-    }
+  $choiceFile = Join-Path $Project ".code-review-and-tests.gitignore.json"
+  $choice = $Gitignore.ToLower()
+  $hookTool = if ($Tool -eq "claude") { "claude" } else { "cursor" }
+  $hook = Join-Path $Src "hooks\log-prompt.mjs"
+  if (-not $choice -and (Test-Path -LiteralPath $choiceFile)) {
+    try { $choice = [string]((Get-Content -LiteralPath $choiceFile -Raw | ConvertFrom-Json).choice) } catch { $choice = "" }
+    if ($choice) { $script:Notes.Add("reusing saved gitignore choice: $choice") }
   }
-  if ($add.Length -gt 0) { [System.IO.File]::AppendAllText($gi, $add, $Utf8NoBom) }
+  if (-not $choice) {
+    $redirected = $false
+    try { $redirected = [Console]::IsInputRedirected } catch { $redirected = $false }
+    if ($redirected) {
+      $script:Notes.Add("no gitignore choice yet; the agent will ask (default answer: prompts)")
+      return
+    }
+    Write-Host ""
+    Write-Host "What should git ignore in this workspace?"
+    Write-Host "  1) all      ignore the whole .cursor/ and .claude/ folders"
+    Write-Host "  2) prompts  ignore the prompt folders and the skill data folders (default)"
+    Write-Host "  3) none     ignore none of them"
+    $answer = Read-Host "Choice [prompts]"
+    if (-not $answer) { $choice = "prompts" }
+    elseif ($answer -match '^(1|all)$') { $choice = "all" }
+    elseif ($answer -match '^(2|prompts)$') { $choice = "prompts" }
+    elseif ($answer -match '^(3|none)$') { $choice = "none" }
+    else { Write-Host "Unknown choice '$answer'. Nothing was written to .gitignore." -ForegroundColor Red; exit 2 }
+  }
+  if (@("all", "prompts", "none") -notcontains $choice) { Write-Host "Unknown -Gitignore '$choice'. Use all, prompts, or none." -ForegroundColor Red; exit 2 }
+  $out = & node $hook --tool $hookTool --root $Project --set-gitignore $choice
+  if ($LASTEXITCODE -ne 0) { Write-Host "Could not save the gitignore choice. See the message above." -ForegroundColor Red; exit 1 }
+  $script:Installed.Add(".gitignore ($choice)")
+  if ("$out".Trim()) { $script:Notes.Add("$out".Trim()) }
 }
 
 # Check existing hook configs before copying anything, so a broken file stops the install cleanly.
@@ -179,6 +197,6 @@ Done. Next steps:
   1. Restart Cursor / Grok Build / Claude Code so it loads the new files.
   2. Send any prompt, then check that the prompts folder appeared:
        dir .cursor\prompts    (Cursor / Grok Build)   or   dir .claude\prompts    (Claude Code)
-  3. Check it stays out of git:  git status   (the prompts folder must not be listed)
+  3. Check git status against the gitignore choice saved for this workspace.
   4. Ask: "Review this code and add tests"
 "@

@@ -33,7 +33,7 @@ flowchart TD
     C -->|another feature| E[Move it with --switch --move-last]
     D --> R[You: review this code and add tests]
     E --> R
-    R --> T[Test writer: node --test tests]
+    R --> T[Test writer: node --test on the data folder]
     R --> S[Static reviewer: logic, security, speed, messy code, packages, intent]
     T --> L[Findings lister: F-001, F-002 ...]
     S --> L
@@ -53,7 +53,7 @@ flowchart TD
 - It adds the prompt to the **active feature's** file with a number like `P-007`. Numbers never repeat in the folder.
 - It never blocks or changes your message, and it skips the same prompt if it fires twice.
 - Cursor saves into `.cursor/prompts/`. Claude Code saves into `.claude/prompts/`. Each hook config passes `--tool cursor` or `--tool claude`, so each tool only ever writes to its own folder.
-- The first time it runs, it adds `.cursor/prompts/` and `.claude/prompts/` to `.gitignore`, so your prompts are never committed.
+- It does not change `.gitignore` on its own. The first time, it asks whether to ignore all of `.cursor/` and `.claude/`, only the prompt folders and skill data folders (the default), or none. The answer is saved in `.code-review-and-tests.gitignore.json` for this project and reused later.
 
 ### 2. Choosing the feature by meaning (no keyword)
 
@@ -88,13 +88,13 @@ flowchart TD
 
 ### 3. Tests and review, side by side
 
-- The **test writer** reads your notes and writes tests for every rule you gave. If a test fails because the code is wrong, it leaves the test failing and marks it as a bug.
+- The **test writer** reads your notes and writes tests for every rule you gave. Tests go in `.cursor/code-review-and-tests_data/tests/` (Cursor) or `.claude/code-review-and-tests_data/tests/` (Claude Code), never in the project's own test folder. If a test fails because the code is wrong, it leaves the test failing and marks it as a bug.
 - The **static reviewer** reads the code without running it. It also runs `npm audit` and checks for unused or missing packages.
 - Neither of them edits your app code.
 
 ### 4. One list of findings
 
-The findings lister writes `FINDINGS.md` (easy to read) and `findings.json` (for the tools). Each finding has the problem, proof, a suggested fix, the files the fixer may touch, and, for intent mismatches, the exact prompt quote it breaks. Then `check-findings.mjs` checks that the list is filled in correctly. A broken list is sent back to be fixed.
+The findings lister writes `FINDINGS.md` (easy to read) and `findings.json` (for the tools) in the same gitignored data folder. Each finding has the problem, proof, a suggested fix, the files the fixer may touch, and, for intent mismatches, the exact prompt quote it breaks. Then `check-findings.mjs` checks that the list is filled in correctly. A broken list is sent back to be fixed.
 
 ### 5. You choose, then the fixers fix
 
@@ -125,7 +125,7 @@ Some rules are real locks, done by code. Others are only instructions the AI is 
 | Real locks (code) | Instructions only (nothing physically stops the AI) |
 |---|---|
 | The hook runs on **every** prompt, so prompts are always saved | Waiting for your approval before fixing |
-| `.gitignore` keeps both prompts folders out of git | One finding per fixer |
+| The saved workspace choice decides what `.gitignore` hides | One finding per fixer |
 | `check-findings.mjs` + `findings.schema.json` reject a broken findings list (missing field, made-up severity, intent mismatch with no quote) | Only touching the files in `files_allowed` |
 | The `tools:` list in each agent file limits what that agent can use, **in Claude Code** | Never weakening a test to make it pass |
 | Git worktrees keep parallel fixers apart | Choosing the feature by meaning (the agent decides; the script only moves what it's told to) |
@@ -151,19 +151,21 @@ my-project/
 │   │   ├── scripts/check-findings.mjs
 │   │   └── templates/
 │   ├── agents/                      test-writer, static-reviewer, findings-lister, fixer
-│   └── prompts/                     (gitignored)
-│       ├── _index.json
-│       ├── <feature>.md
-│       └── archive/
+│   ├── prompts/                     (gitignored)
+│   │   ├── _index.json
+│   │   ├── <feature>.md
+│   │   └── archive/
+│   └── code-review-and-tests_data/  (gitignored, never pushed)
+│       ├── tests/                   written by the test writer
+│       ├── reports/                 tests.json, static-review.json, fixes/
+│       ├── FINDINGS.md
+│       └── findings.json
 ├── .claude/                         ← used only when you run in Claude Code
 │   ├── settings.json                runs: node .../.claude/hooks/log-prompt.mjs --tool claude
 │   ├── hooks/log-prompt.mjs
 │   ├── skills/code-review-and-tests/  (same as above)
 │   ├── agents/                      (same four agents)
-│   └── prompts/                     (gitignored)
-├── CLAUDE.md                        Claude Code's copy of the always-on rule
-├── tests/                           written by the test writer
-├── reports/                         tests.json, static-review.json, fixes/
-├── FINDINGS.md
-└── findings.json
+│   ├── prompts/                     (gitignored)
+│   └── code-review-and-tests_data/  (same layout, gitignored)
+└── CLAUDE.md                        Claude Code's copy of the always-on rule
 ```

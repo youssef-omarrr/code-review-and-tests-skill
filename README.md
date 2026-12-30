@@ -6,10 +6,10 @@ A small team of AI subagents that reads what you asked for (a saved prompt log p
 
 | Agent | Does |
 |---|---|
-| test-writer | Turns the prompt log's rules and edge cases into `node --test` tests in `tests/`, reports failing ones |
+| test-writer | Turns the prompt log's rules and edge cases into `node --test` tests in `<tool-dir>/code-review-and-tests_data/tests/`, reports failing ones |
 | static-reviewer | Reads the code for intent mismatches (code ≠ what you asked), logic, security, speed, messy code, and dependency problems |
-| findings-lister | Merges both into `FINDINGS.md` + `findings.json` |
-| fixer | Fixes ONE finding, adds a regression test, shows the diff |
+| findings-lister | Merges both into `<tool-dir>/code-review-and-tests_data/FINDINGS.md` + `findings.json` |
+| fixer | Fixes ONE finding, adds a regression test in the data folder, shows the diff |
 
 `SKILL.md` is the orchestrator that runs them in order. `hooks/log-prompt.mjs` saves every prompt you send into a per-feature file so the agents know what the code should do: `.cursor/prompts/<feature>.md` in Cursor, `.claude/prompts/<feature>.md` in Claude Code.
 
@@ -30,9 +30,9 @@ Install the "code-review-and-tests" skill into this project from https://github.
 2. Detect which tool you are running in: Cursor or Grok Build -> .cursor/ ; Claude Code -> .claude/. If you cannot tell, ask me.
 3. Run the installer from the temp folder against this project's root: install.sh on macOS/Linux, or install.ps1 in PowerShell on Windows, passing the project root and the tool (cursor, claude). If you cannot run it, copy the files by hand as listed in the README "Option 3: Manual" section.
 4. If .cursor/hooks.json or .claude/settings.json already exists, merge the prompt-log hook into it. Never overwrite or drop existing hooks or settings.
-5. Make sure .gitignore contains .cursor/prompts/ and .claude/prompts/ (add them only if missing).
+5. Ask me what git should ignore in this workspace: all (.cursor/ and .claude/), prompts (prompt folders and skill data folders; this is the default), or none. Save the answer with the installer's -Gitignore / --gitignore flag, or with node <tool-dir>/hooks/log-prompt.mjs --set-gitignore <choice>. Do not edit .gitignore by hand. If a choice is already saved in .code-review-and-tests.gitignore.json, reuse it and do not ask again.
 6. Do not overwrite an existing agent file in .cursor/agents/ or .claude/agents/ that has different content; skip it and tell me.
-7. Verify: list the installed files; run "node --check" on the installed log-prompt.mjs; run the hook once with sample input, e.g. echo '{"prompt":"install test","hook_event_name":"beforeSubmitPrompt"}' | node .cursor/hooks/log-prompt.mjs --tool cursor (for Claude Code: echo '{"prompt":"install test","hook_event_name":"UserPromptSubmit"}' | node .claude/hooks/log-prompt.mjs --tool claude); confirm <tool-dir>/prompts/ was created and does not appear in "git status".
+7. Verify: list the installed files; run "node --check" on the installed log-prompt.mjs; run the hook once with sample input, e.g. echo '{"prompt":"install test","hook_event_name":"beforeSubmitPrompt"}' | node .cursor/hooks/log-prompt.mjs --tool cursor (for Claude Code: echo '{"prompt":"install test","hook_event_name":"UserPromptSubmit"}' | node .claude/hooks/log-prompt.mjs --tool claude); confirm <tool-dir>/prompts/ was created. If the saved choice is prompts or all, it must not appear in "git status". If the choice is none, it may appear.
 8. Delete the temp folder, then report what you installed, what you merged, what you skipped, and the verification results. Remind me to restart the tool.
 ```
 
@@ -79,7 +79,7 @@ What the installer does:
 - Copies the skill, agents, hook and rule into the right folders (see Option 3).
 - Adds the prompt-log hook to `.cursor/hooks.json` (Cursor / Grok Build) or `.claude/settings.json` (Claude Code). If the file already exists, the hook is merged in and your other hooks and settings stay.
 - Claude Code only: adds the prompt-log rule to the project's `CLAUDE.md`, between two marker comments.
-- Adds `.cursor/prompts/` and `.claude/prompts/` to `.gitignore`.
+- Asks what git should ignore for this workspace, unless a choice is already saved in `.code-review-and-tests.gitignore.json` or you pass `-Gitignore` / `--gitignore`. Default answer: `prompts`. Choices: `all` (whole `.cursor/` and `.claude/`), `prompts` (prompt folders and skill data folders), `none`. The choice is remembered for this project root.
 - Leaves an existing agent file alone if it has the same name but different content, and tells you. Use `-Force` / `--force` to overwrite it.
 - Is safe to run again: nothing is duplicated.
 
@@ -115,11 +115,11 @@ hooks/log-prompt.mjs        -> .claude/hooks/log-prompt.mjs
 ```
 Then merge the `UserPromptSubmit` entry from `templates/claude-settings.hooks.json` into `.claude/settings.json` (under `hooks`), and paste the contents of `rules/CLAUDE.prompt-log.md` into the project's `CLAUDE.md`.
 
-**Both:** add these two lines to the project's `.gitignore`:
+**Both:** do not edit `.gitignore` by hand. Save the workspace choice:
 ```text
-.cursor/prompts/
-.claude/prompts/
+node .cursor/hooks/log-prompt.mjs --tool cursor --set-gitignore prompts
 ```
+Use `all`, `prompts`, or `none`. The default answer is `prompts`. The choice is stored in `.code-review-and-tests.gitignore.json` at the project root.
 
 Notes:
 - The `tools:` line in each agent file limits what the agent can use in Claude Code. Cursor ignores that line, so there "never edit app code" is an instruction only.
@@ -132,7 +132,7 @@ Notes:
 1. Restart Cursor / Grok Build / Claude Code so it loads the new files.
 2. Send any prompt.
 3. Check that the prompts folder appeared: `.cursor/prompts/` in Cursor / Grok Build, `.claude/prompts/` in Claude Code.
-4. Run `git status`: the prompts folder must not be listed.
+4. Run `git status`. If the saved choice is `prompts` or `all`, the prompts folder must not be listed. If the choice is `none`, it may be listed.
 
 If the folder does not appear, the hook did not fire. Cursor / Grok Build: check the Hooks tab and the Hooks output channel. Claude Code: run `/hooks`. Also check that `node --version` works in a terminal.
 
@@ -146,7 +146,7 @@ Delete these, depending on the tool:
 
 - Cursor / Grok Build: `.cursor/skills/code-review-and-tests/`, the four agent files in `.cursor/agents/`, `.cursor/hooks/log-prompt.mjs`, `.cursor/rules/prompt-log.mdc`, and the `beforeSubmitPrompt` entry that runs `log-prompt.mjs` in `.cursor/hooks.json` (or the whole file if it has nothing else).
 - Claude Code: `.claude/skills/code-review-and-tests/`, the four agent files in `.claude/agents/`, `.claude/hooks/log-prompt.mjs`, the `UserPromptSubmit` entry that runs `log-prompt.mjs` in `.claude/settings.json`, and the prompt-log block in `CLAUDE.md` (between the `code-review-and-tests:prompt-log` start and end markers).
-- Optional: the saved prompts in `.cursor/prompts/` and `.claude/prompts/`, and their two lines in `.gitignore`.
+- Optional: the saved prompts in `.cursor/prompts/` and `.claude/prompts/`, the generated output in `.cursor/code-review-and-tests_data/` and `.claude/code-review-and-tests_data/`, and their lines in `.gitignore`.
 
 ## Prompt log
 
@@ -163,8 +163,10 @@ Delete these, depending on the tool:
 - Just one agent: *"Use the test-writer subagent on src/excuses.js"*.
 - Fix one problem: *"Use the fixer subagent on F-002"*.
 
-The flow always stops after `FINDINGS.md` so you can choose what to fix. Each fix waits for your approval.
+Tests, review reports, `FINDINGS.md`, and `findings.json` are written under `.cursor/code-review-and-tests_data/` (Cursor / Grok Build) or `.claude/code-review-and-tests_data/` (Claude Code). Git ignores them when the saved workspace choice is `all` or `prompts`.
+
+The flow always stops after `<tool-dir>/code-review-and-tests_data/FINDINGS.md` so you can choose what to fix. Each fix waits for your approval.
 
 ## Needs
 
-Node 18+ (`node --test`), npm, and git (for parallel fixes in worktrees; without git, fixes run one at a time). `scripts/check-findings.mjs` checks `findings.json` with no installs. Tools like eslint, tsc, semgrep, and depcheck are used only if already installed.
+Node 18+ (`node --test`), npm, and git (for parallel fixes in worktrees; without git, fixes run one at a time). `scripts/check-findings.mjs` checks `<tool-dir>/code-review-and-tests_data/findings.json` with no installs. Tools like eslint, tsc, semgrep, and depcheck are used only if already installed.

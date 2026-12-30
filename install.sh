@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Installs the code-review-and-tests skill into a project (macOS / Linux).
 #
-# Usage: install.sh [project-path] [cursor|claude|both] [--force]
+# Usage: install.sh [project-path] [cursor|claude|both] [--force] [--gitignore all|prompts|none]
 #   project-path  project root to install into (default: current directory)
 #   tool          cursor (default, also Grok Build) -> .cursor/, claude -> .claude/, both -> both
 #   --force       overwrite agent files that already exist with the same name
+#   --gitignore   all = ignore .cursor/ and .claude/; prompts = ignore prompt and data folders; none = ignore nothing
+#                 If omitted, a saved choice for this root is reused. Otherwise the installer asks. Default answer: prompts.
 #
 # Safe to run again: hook entries, .gitignore lines and the CLAUDE.md block are never duplicated,
 # and existing hooks.json / settings.json files are merged, not overwritten.
@@ -13,16 +15,25 @@ set -euo pipefail
 SKILL_NAME="code-review-and-tests"
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-usage() { sed -n '2,10p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,12p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 PROJECT=""
 TOOL=""
 FORCE=0
+GITIGNORE=""
 for arg in "$@"; do
   case "$arg" in
     -h|--help) usage; exit 0 ;;
     -f|--force) FORCE=1 ;;
+    --gitignore=*) GITIGNORE="${arg#--gitignore=}" ;;
+    --gitignore) NEED_GITIGNORE=1 ;;
     cursor|claude|both) TOOL="$arg" ;;
+    all|prompts|none)
+      if [ "${NEED_GITIGNORE:-0}" -eq 1 ]; then GITIGNORE="$arg"; NEED_GITIGNORE=0
+      elif [ -z "$PROJECT" ]; then PROJECT="$arg"
+      elif [ -z "$TOOL" ]; then echo "Unknown tool: $arg (use cursor, claude or both)" >&2; exit 2
+      else echo "Too many arguments: $arg" >&2; exit 2
+      fi ;;
     -*) echo "Unknown option: $arg" >&2; usage; exit 2 ;;
     *)
       if [ -z "$PROJECT" ]; then PROJECT="$arg"
@@ -31,6 +42,7 @@ for arg in "$@"; do
       fi ;;
   esac
 done
+if [ "${NEED_GITIGNORE:-0}" -eq 1 ]; then echo "--gitignore needs all, prompts, or none" >&2; exit 2; fi
 PROJECT="${PROJECT:-$PWD}"
 TOOL="${TOOL:-cursor}"
 
@@ -127,17 +139,38 @@ install_claude() {
 }
 
 add_gitignore() {
-  local gi="$PROJECT/.gitignore" line
-  touch "$gi"
-  if [ -s "$gi" ] && [ -n "$(tail -c 1 "$gi")" ]; then printf '\n' >> "$gi"; fi
-  for line in ".cursor/prompts/" ".claude/prompts/"; do
-    if grep -qxF -e "$line" -e "${line%/}" -e "/$line" -e "/${line%/}" "$gi"; then
-      NOTES+=(".gitignore already had $line")
+  local choice="$GITIGNORE" answer hook_tool="cursor"
+  [ "$TOOL" = claude ] && hook_tool="claude"
+  if [ -z "$choice" ] && [ -f "$PROJECT/.code-review-and-tests.gitignore.json" ]; then
+    choice="$(node -p "JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).choice" "$PROJECT/.code-review-and-tests.gitignore.json" 2>/dev/null || true)"
+    [ -n "$choice" ] && NOTES+=("reusing saved gitignore choice: $choice")
+  fi
+  if [ -z "$choice" ]; then
+    if [ -t 0 ]; then
+      echo
+      echo "What should git ignore in this workspace?"
+      echo "  1) all      ignore the whole .cursor/ and .claude/ folders"
+      echo "  2) prompts  ignore the prompt folders and the skill data folders (default)"
+      echo "  3) none     ignore none of them"
+      printf 'Choice [prompts]: '
+      read -r answer || answer=""
+      case "$answer" in
+        ""|2|prompts) choice="prompts" ;;
+        1|all) choice="all" ;;
+        3|none) choice="none" ;;
+        *) echo "Unknown choice '$answer'. Nothing was written to .gitignore." >&2; exit 2 ;;
+      esac
     else
-      printf '%s\n' "$line" >> "$gi"
-      INSTALLED+=(".gitignore (+ $line)")
+      NOTES+=("no gitignore choice yet; the agent will ask (default answer: prompts)")
+      return
     fi
-  done
+  fi
+  case "$choice" in
+    all|prompts|none) ;;
+    *) echo "Unknown --gitignore '$choice'. Use all, prompts, or none." >&2; exit 2 ;;
+  esac
+  node "$SRC/hooks/log-prompt.mjs" --tool "$hook_tool" --root "$PROJECT" --set-gitignore "$choice" >/dev/null
+  INSTALLED+=(".gitignore ($choice)")
 }
 
 # Check existing hook configs before copying anything, so a broken file stops the install cleanly.
@@ -175,6 +208,6 @@ Done. Next steps:
   1. Restart Cursor / Grok Build / Claude Code so it loads the new files.
   2. Send any prompt, then check that the prompts folder appeared:
        ls .cursor/prompts    (Cursor / Grok Build)   or   ls .claude/prompts    (Claude Code)
-  3. Check it stays out of git:  git status   (the prompts folder must not be listed)
+  3. Check git status against the gitignore choice saved for this workspace.
   4. Ask: "Review this code and add tests"
 EOF

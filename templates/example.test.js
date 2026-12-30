@@ -1,13 +1,18 @@
-// Example unit test for node:test. Run with: node --test
+// Example unit test for node:test.
+// Write this file under <tool-dir>/code-review-and-tests_data/tests/
+//   Cursor:  .cursor/code-review-and-tests_data/tests/excuses.test.js
+//   Claude:  .claude/code-review-and-tests_data/tests/excuses.test.js
+// Run with: node --test "<tool-dir>/code-review-and-tests_data/tests/**/*.test.js"
 // Files must end in .test.js so node --test finds them.
+// Import app code by climbing back to the project root (three levels from tests/).
 // This file uses ES modules (import). For a CommonJS project, use:
 //   const { test, describe } = require('node:test');
 //   const assert = require('node:assert/strict');
-//   const { getExcuse, excuses } = require('../src/excuses.js');
+//   const { getExcuse, excuses } = require('../../../src/excuses.js');
 
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { getExcuse, excuses } from '../src/excuses.js';
+import { getExcuse, excuses } from '../../../src/excuses.js';
 
 describe('getExcuse', () => {
   // Happy path

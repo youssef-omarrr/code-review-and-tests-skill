@@ -2,11 +2,32 @@
 // check-findings.mjs - checks findings.json against the rules in findings.schema.json, with no dependencies.
 // Usage: node <tool-dir>/skills/code-review-and-tests/scripts/check-findings.mjs [findings.json]
 //   <tool-dir> is .cursor in Cursor and .claude in Claude Code.
+//   Default file: <tool-dir>/code-review-and-tests_data/findings.json
 // Exit 0 = OK, exit 1 = problems (printed one per line). The orchestrator runs this after findings-lister.
 
 import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const file = process.argv[2] || 'findings.json';
+function defaultFindingsPath() {
+  try {
+    const script = fileURLToPath(import.meta.url);
+    const toolDir = path.dirname(path.dirname(path.dirname(path.dirname(script))));
+    const base = path.basename(toolDir);
+    if (base === '.cursor' || base === '.claude') {
+      return path.join(toolDir, 'code-review-and-tests_data', 'findings.json');
+    }
+  } catch {}
+  for (const p of [
+    path.join('.cursor', 'code-review-and-tests_data', 'findings.json'),
+    path.join('.claude', 'code-review-and-tests_data', 'findings.json'),
+  ]) {
+    if (fs.existsSync(p)) return p;
+  }
+  return path.join('.cursor', 'code-review-and-tests_data', 'findings.json');
+}
+
+const file = process.argv[2] || defaultFindingsPath();
 const errors = [];
 const bad = (where, msg) => errors.push(where + ': ' + msg);
 

@@ -15,6 +15,11 @@ The user's prompts are saved per feature in `.cursor/prompts/`. That log is the 
 
 ## Start of every turn
 
+0. **Gitignore choice, once per workspace.** Run `node .cursor/hooks/log-prompt.mjs --tool cursor --gitignore-status`. If `saved` is false, ask the user once:
+   - `all`: ignore the whole `.cursor/` and `.claude/` folders
+   - `prompts`: ignore the prompt folders and the skill data folders (default if they do not pick)
+   - `none`: ignore none of them
+   Then run `node .cursor/hooks/log-prompt.mjs --tool cursor --set-gitignore <choice>`. If a choice is already saved, do not ask again and do not edit `.gitignore` yourself. The hook applies the saved choice.
 1. **Pick the feature by meaning.** Compare the new prompt with the active feature's description and recent entries, and with each other feature's `description` in `_index.json`. Cursor's hook cannot add notes to your context, so read `_index.json` yourself.
    - **Same feature, or no real feature** (small talk, a question about the tool or this log, a one-off ask like "what time is it"): do nothing. It stays in the active feature. If nothing is active yet, the hook already put it in `general` (or the git branch name).
    - **An earlier feature** (the user goes back to it, even with different words): `node .cursor/hooks/log-prompt.mjs --tool cursor --switch "<that slug>" --move-last`
@@ -23,11 +28,12 @@ The user's prompts are saved per feature in `.cursor/prompts/`. That log is the 
    - **Don't ask the user.** Ask one short question only when it is truly unclear (for example it could equally be two features). When in doubt between "same feature" and "new feature", keep it in the same feature.
    - If the active feature's description is empty or just the first prompt copied, set a better one: `node .cursor/hooks/log-prompt.mjs --tool cursor --describe "<one line>"`.
 2. **Read the active feature file** (summary + recent entries). Treat it as the spec. If the code or your plan disagrees with it, say so.
-3. **No hook fired?** (The newest entry is not this prompt.) Append it yourself to the right feature: id = `lastId` + 1 (`P-` + 3 digits), local ISO time, prompt as a `> ` quote. Update `updated` in the frontmatter, and `lastId` + `updated` in `_index.json`. Create the folder, `_index.json` and the `.gitignore` lines if missing.
+3. **No hook fired?** (The newest entry is not this prompt.) Append it yourself to the right feature: id = `lastId` + 1 (`P-` + 3 digits), local ISO time, prompt as a `> ` quote. Update `updated` in the frontmatter, and `lastId` + `updated` in `_index.json`. Create the folder and `_index.json` if missing. Do not add `.gitignore` lines yourself.
 4. **`needs-summary: true`** → read the archive file named in the `TODO(agent)` line. Fold it into **Requirements & decisions so far**: rules, edge cases, acceptance criteria, decisions, each with its source id (P-012). Never drop a rule or edge case; drop chatter and repeats; when a later prompt changes a rule, keep only the new rule and note "(changed in P-020)". Delete the TODO line, set `needs-summary: false`. Do this quickly, before the main task.
 5. **`needs-carryover: true`** → read the `carry-over-from` file. Write 3-8 bullets that still apply. If nothing applies, write `_None._` Set `needs-carryover: false`.
 
 ## Never
 
-- Never commit, push, or paste these files anywhere else. Keep `.cursor/prompts/` and `.claude/prompts/` in `.gitignore`.
+- Never commit, push, or paste prompt logs or skill data unless the saved gitignore choice for this workspace is `none` and the user asks to commit them.
+- Never change `.gitignore` by hand. Save the choice with `--set-gitignore`.
 - Never edit old prompt entries. Only the summary, carry-over and description are yours. Move entries only with `--move-last`.

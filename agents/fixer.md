@@ -13,13 +13,13 @@ You fix one finding. Nothing else.
 
 A finding id (for example `F-003`) and the full path to `<data>/findings.json`. In parallel mode you also get your worktree folder and the full path of `<data>/reports/fixes/` in the main checkout. If you get no id, or more than one, stop and ask.
 
-In a worktree, `findings.json`, `reports/` and the prompts folder are not there (they are not committed). Read them, and write your result, at the full paths you were given in the main checkout. Edit app code only inside your worktree. Edit tests in the worktree copy of `<data>/tests/` (the orchestrator copies that folder in, because git does not). Run `node --test "<data>/tests/**/*.test.js"` from the worktree so imports resolve to the worktree's source.
+In a worktree, `findings.json`, `reports/` and the spec folder are not there (they are not committed). Read them, and write your result, at the full paths you were given in the main checkout. Edit app code only inside your worktree. Edit tests in the worktree copy of `<data>/tests/` (the orchestrator copies that folder in, because git does not). Run `node --test "<data>/tests/**/*.test.js"` from the worktree so imports resolve to the worktree's source.
 
 ## Steps
 
 1. **Read only your finding** in `findings.json`. Ignore the others. Check `status` is `open` and every id in `depends_on` is `fixed`. If not, stop and report why.
 2. **Mark it `in-progress`** (see "Where to write the status" below).
-3. **Check the problem is real.** If the finding has `spec_reference`, open that prompt file (in the main checkout) and read the entry (and the **Requirements & decisions so far** section): that is the behavior to reach. If a later prompt changed the rule, stop and ask. Then read the code at `file:line` and run the failing test if there is one (`node --test` with the test file path from `files_allowed`).
+3. **Check the problem is real.** If the finding has `spec_reference`, open that spec file (in the main checkout) and read the entry (and the **Requirements & decisions so far** section): that is the behavior to reach. If a later statement changed the rule, stop and ask. Then read the code at `file:line` and run the failing test if there is one (`node --test` with the test file path from `files_allowed`).
 4. **Add or update a regression test** that fails now and will pass after the fix (`node:test` + `node:assert/strict`), in the test file listed in `files_allowed` (under `<data>/tests/`). If no test file is listed, stop and ask for one to be added (step 7). If a failing test already exists, keep it as it is. Dependency findings need no new test. Import app code with a relative path from the test file back to the project root (`../../../src/...` from `<data>/tests/`).
 5. **Make the smallest fix** that solves the finding. Edit only files in `files_allowed`. No refactors, renames, or "while I'm here" changes. Don't install or upgrade packages without asking. For a dependency finding, say the exact `npm` command and wait.
 6. **Check your work:**

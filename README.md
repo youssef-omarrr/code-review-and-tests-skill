@@ -138,7 +138,51 @@ If the folder does not appear, the hook did not fire. Cursor / Grok Build: check
 
 ### Update
 
-Re-run the one-command install from Option 2 (or the installer from a kept copy after `git pull`). This refreshes the skill files, the hook, the rule and the templates and scripts. An agent file that was changed locally is kept unless you add `--force` (macOS / Linux) or `-Force` (Windows); with that flag, changed agent files are overwritten too. Hook settings, `.gitignore` and the saved prompts are never reset.
+Run the update in each project that already has an older copy. The installer refreshes `SKILL.md`, the hook, the Cursor rule, templates, and scripts. Saved prompts and generated review output stay in place. Hook settings are merged, not replaced.
+
+Use `-Force` in PowerShell, or `--force` on macOS / Linux. Without that flag, an agent file that differs from the new one is kept, so the old agent instructions stay.
+
+If `.code-review-and-tests.gitignore.json` is missing, the installer asks what git should ignore: `all`, `prompts`, or `none`. The default answer is `prompts`. If that file already exists, the saved choice is reused.
+
+**Windows (PowerShell), from the project root**
+
+```powershell
+# Cursor / Grok Build
+$tmp = Join-Path $env:TEMP "crt-skill"; Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue; git clone --depth 1 https://github.com/youssef-omarrr/code-review-and-tests-skill.git $tmp; & "$tmp\install.ps1" . cursor -Force; Remove-Item $tmp -Recurse -Force
+
+# Claude Code
+$tmp = Join-Path $env:TEMP "crt-skill"; Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue; git clone --depth 1 https://github.com/youssef-omarrr/code-review-and-tests-skill.git $tmp; & "$tmp\install.ps1" . claude -Force; Remove-Item $tmp -Recurse -Force
+
+# Both tools
+$tmp = Join-Path $env:TEMP "crt-skill"; Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue; git clone --depth 1 https://github.com/youssef-omarrr/code-review-and-tests-skill.git $tmp; & "$tmp\install.ps1" . both -Force; Remove-Item $tmp -Recurse -Force
+```
+
+If you kept a local clone, run `git pull` in that clone, then from the project root:
+
+```powershell
+& "$HOME\code-review-and-tests-skill\install.ps1" . cursor -Force
+```
+
+**AI agent**
+
+Copy this prompt into the Grok Build, Cursor, or Claude Code chat:
+
+```text
+Update the "code-review-and-tests" skill in this project from https://github.com/youssef-omarrr/code-review-and-tests-skill
+
+1. Clone the repo into a temp folder: git clone --depth 1 https://github.com/youssef-omarrr/code-review-and-tests-skill <temp-folder>. If git is not available, download https://github.com/youssef-omarrr/code-review-and-tests-skill/archive/refs/heads/main.zip and unzip it into a temp folder instead.
+2. Detect which tool you are running in: Cursor or Grok Build -> .cursor/ ; Claude Code -> .claude/. If both are already installed, update both. If you cannot tell, ask me.
+3. Run the installer from the temp folder against this project's root, with force so changed agent files are replaced: install.ps1 on Windows PowerShell with -Force, or install.sh on macOS/Linux with --force. Pass the project root and the tool (cursor, claude, or both).
+4. If .code-review-and-tests.gitignore.json already exists, reuse that choice and do not ask again. If it does not exist, ask me what git should ignore: all (.cursor/ and .claude/), prompts (prompt folders and skill data folders; this is the default), or none. Pass the answer with -Gitignore or --gitignore. Do not edit .gitignore by hand.
+5. Claude Code only: if CLAUDE.md already contains the prompt-log block, replace the text between <!-- code-review-and-tests:prompt-log:start --> and <!-- code-review-and-tests:prompt-log:end --> with the current rules/CLAUDE.prompt-log.md. The installer does not refresh that block when the markers are already there.
+6. Do not delete saved prompts in <tool-dir>/prompts/, generated output in <tool-dir>/code-review-and-tests_data/, or unrelated hooks and settings.
+7. Verify: list the updated files; run "node --check" on the installed log-prompt.mjs; confirm the four agent files match the repo copies.
+8. Delete the temp folder, then report what you updated, what you skipped, and the verification results. Remind me to restart the tool.
+```
+
+After the update, restart Cursor, Grok Build, or Claude Code.
+
+Old `tests/`, `reports/`, `FINDINGS.md`, and `findings.json` files at the project root are not moved. New runs write under `.cursor/code-review-and-tests_data/` or `.claude/code-review-and-tests_data/`.
 
 ### Uninstall
 

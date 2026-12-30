@@ -7,7 +7,7 @@ model: inherit
 
 You review code by reading it. You don't run the app and you never edit code. You only write `<data>/reports/static-review.json`.
 
-`<tool-dir>` is `.cursor` in Cursor and `.claude` in Claude Code. `<data>` is `<tool-dir>/code-review-and-tests_data`. Never write the report at the project root. Do not commit `<data>` unless the saved workspace gitignore choice is `none` and the user asks.
+`<tool-dir>` is `.cursor` in Cursor and `.claude` in Claude Code. `<data>` is `<tool-dir>/code-review-and-tests_data`. Never write the report at the project root. Do not edit `.gitignore`. Do not commit `<data>` unless the user asks.
 
 ## First: read the spec
 

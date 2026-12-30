@@ -30,9 +30,9 @@ Install the "code-review-and-tests" skill into this project from https://github.
 2. Detect which tool you are running in: Cursor or Grok Build -> .cursor/ ; Claude Code -> .claude/. If you cannot tell, ask me.
 3. Run the installer from the temp folder against this project's root: install.sh on macOS/Linux, or install.ps1 in PowerShell on Windows, passing the project root and the tool (cursor, claude). If you cannot run it, copy the files by hand as listed in the README "Option 3: Manual" section.
 4. If .cursor/hooks.json or .claude/settings.json already exists, merge the prompt-log hook into it. Never overwrite or drop existing hooks or settings.
-5. Ask me what git should ignore in this workspace: all (.cursor/ and .claude/), prompts (prompt folders and skill data folders; this is the default), or none. Save the answer with the installer's -Gitignore / --gitignore flag, or with node <tool-dir>/hooks/log-prompt.mjs --set-gitignore <choice>. Do not edit .gitignore by hand. If a choice is already saved in .code-review-and-tests.gitignore.json, reuse it and do not ask again.
+5. Do not edit .gitignore. The skill does not add ignore lines.
 6. Do not overwrite an existing agent file in .cursor/agents/ or .claude/agents/ that has different content; skip it and tell me.
-7. Verify: list the installed files; run "node --check" on the installed log-prompt.mjs; run the hook once with sample input, e.g. echo '{"prompt":"install test","hook_event_name":"beforeSubmitPrompt"}' | node .cursor/hooks/log-prompt.mjs --tool cursor (for Claude Code: echo '{"prompt":"install test","hook_event_name":"UserPromptSubmit"}' | node .claude/hooks/log-prompt.mjs --tool claude); confirm <tool-dir>/prompts/ was created. If the saved choice is prompts or all, it must not appear in "git status". If the choice is none, it may appear.
+7. Verify: list the installed files; run "node --check" on the installed log-prompt.mjs; run the hook once with sample input, e.g. echo '{"prompt":"install test","hook_event_name":"beforeSubmitPrompt"}' | node .cursor/hooks/log-prompt.mjs --tool cursor (for Claude Code: echo '{"prompt":"install test","hook_event_name":"UserPromptSubmit"}' | node .claude/hooks/log-prompt.mjs --tool claude); confirm <tool-dir>/prompts/ was created. Confirm .gitignore was not changed.
 8. Delete the temp folder, then report what you installed, what you merged, what you skipped, and the verification results. Remind me to restart the tool.
 ```
 
@@ -79,7 +79,7 @@ What the installer does:
 - Copies the skill, agents, hook and rule into the right folders (see Option 3).
 - Adds the prompt-log hook to `.cursor/hooks.json` (Cursor / Grok Build) or `.claude/settings.json` (Claude Code). If the file already exists, the hook is merged in and your other hooks and settings stay.
 - Claude Code only: adds the prompt-log rule to the project's `CLAUDE.md`, between two marker comments.
-- Asks what git should ignore for this workspace, unless a choice is already saved in `.code-review-and-tests.gitignore.json` or you pass `-Gitignore` / `--gitignore`. Default answer: `prompts`. Choices: `all` (whole `.cursor/` and `.claude/`), `prompts` (prompt folders and skill data folders), `none`. The choice is remembered for this project root.
+- Does not edit `.gitignore`.
 - Leaves an existing agent file alone if it has the same name but different content, and tells you. Use `-Force` / `--force` to overwrite it.
 - Is safe to run again: nothing is duplicated.
 
@@ -115,12 +115,6 @@ hooks/log-prompt.mjs        -> .claude/hooks/log-prompt.mjs
 ```
 Then merge the `UserPromptSubmit` entry from `templates/claude-settings.hooks.json` into `.claude/settings.json` (under `hooks`), and paste the contents of `rules/CLAUDE.prompt-log.md` into the project's `CLAUDE.md`.
 
-**Both:** do not edit `.gitignore` by hand. Save the workspace choice:
-```text
-node .cursor/hooks/log-prompt.mjs --tool cursor --set-gitignore prompts
-```
-Use `all`, `prompts`, or `none`. The default answer is `prompts`. The choice is stored in `.code-review-and-tests.gitignore.json` at the project root.
-
 Notes:
 - The `tools:` line in each agent file limits what the agent can use in Claude Code. Cursor ignores that line, so there "never edit app code" is an instruction only.
 - The agent files must sit directly in the `agents/` folder, not inside the skill folder, or they won't load as subagents.
@@ -132,7 +126,7 @@ Notes:
 1. Restart Cursor / Grok Build / Claude Code so it loads the new files.
 2. Send any prompt.
 3. Check that the prompts folder appeared: `.cursor/prompts/` in Cursor / Grok Build, `.claude/prompts/` in Claude Code.
-4. Run `git status`. If the saved choice is `prompts` or `all`, the prompts folder must not be listed. If the choice is `none`, it may be listed.
+4. Confirm the install did not change `.gitignore`. The prompts folder may appear in `git status`.
 
 If the folder does not appear, the hook did not fire. Cursor / Grok Build: check the Hooks tab and the Hooks output channel. Claude Code: run `/hooks`. Also check that `node --version` works in a terminal.
 
@@ -142,7 +136,7 @@ Run the update in each project that already has an older copy. The installer ref
 
 Use `-Force` in PowerShell, or `--force` on macOS / Linux. Without that flag, an agent file that differs from the new one is kept, so the old agent instructions stay.
 
-If `.code-review-and-tests.gitignore.json` is missing, the installer asks what git should ignore: `all`, `prompts`, or `none`. The default answer is `prompts`. If that file already exists, the saved choice is reused.
+The installer does not edit `.gitignore`. Lines an older install already added stay until you remove them.
 
 **Windows (PowerShell), from the project root**
 
@@ -173,10 +167,10 @@ Update the "code-review-and-tests" skill in this project from https://github.com
 1. Clone the repo into a temp folder: git clone --depth 1 https://github.com/youssef-omarrr/code-review-and-tests-skill <temp-folder>. If git is not available, download https://github.com/youssef-omarrr/code-review-and-tests-skill/archive/refs/heads/main.zip and unzip it into a temp folder instead.
 2. Detect which tool you are running in: Cursor or Grok Build -> .cursor/ ; Claude Code -> .claude/. If both are already installed, update both. If you cannot tell, ask me.
 3. Run the installer from the temp folder against this project's root, with force so changed agent files are replaced: install.ps1 on Windows PowerShell with -Force, or install.sh on macOS/Linux with --force. Pass the project root and the tool (cursor, claude, or both).
-4. If .code-review-and-tests.gitignore.json already exists, reuse that choice and do not ask again. If it does not exist, ask me what git should ignore: all (.cursor/ and .claude/), prompts (prompt folders and skill data folders; this is the default), or none. Pass the answer with -Gitignore or --gitignore. Do not edit .gitignore by hand.
+4. Do not edit .gitignore. Leave any lines an older install already added.
 5. Claude Code only: if CLAUDE.md already contains the prompt-log block, replace the text between <!-- code-review-and-tests:prompt-log:start --> and <!-- code-review-and-tests:prompt-log:end --> with the current rules/CLAUDE.prompt-log.md. The installer does not refresh that block when the markers are already there.
 6. Do not delete saved prompts in <tool-dir>/prompts/, generated output in <tool-dir>/code-review-and-tests_data/, or unrelated hooks and settings.
-7. Verify: list the updated files; run "node --check" on the installed log-prompt.mjs; confirm the four agent files match the repo copies.
+7. Verify: list the updated files; run "node --check" on the installed log-prompt.mjs; confirm the four agent files match the repo copies; confirm .gitignore was not changed.
 8. Delete the temp folder, then report what you updated, what you skipped, and the verification results. Remind me to restart the tool.
 ```
 
@@ -190,7 +184,7 @@ Delete these, depending on the tool:
 
 - Cursor / Grok Build: `.cursor/skills/code-review-and-tests/`, the four agent files in `.cursor/agents/`, `.cursor/hooks/log-prompt.mjs`, `.cursor/rules/prompt-log.mdc`, and the `beforeSubmitPrompt` entry that runs `log-prompt.mjs` in `.cursor/hooks.json` (or the whole file if it has nothing else).
 - Claude Code: `.claude/skills/code-review-and-tests/`, the four agent files in `.claude/agents/`, `.claude/hooks/log-prompt.mjs`, the `UserPromptSubmit` entry that runs `log-prompt.mjs` in `.claude/settings.json`, and the prompt-log block in `CLAUDE.md` (between the `code-review-and-tests:prompt-log` start and end markers).
-- Optional: the saved prompts in `.cursor/prompts/` and `.claude/prompts/`, the generated output in `.cursor/code-review-and-tests_data/` and `.claude/code-review-and-tests_data/`, and their lines in `.gitignore`.
+- Optional: the saved prompts in `.cursor/prompts/` and `.claude/prompts/`, the generated output in `.cursor/code-review-and-tests_data/` and `.claude/code-review-and-tests_data/`, and any `.gitignore` lines an older install added.
 
 ## Prompt log
 
@@ -207,7 +201,7 @@ Delete these, depending on the tool:
 - Just one agent: *"Use the test-writer subagent on src/excuses.js"*.
 - Fix one problem: *"Use the fixer subagent on F-002"*.
 
-Tests, review reports, `FINDINGS.md`, and `findings.json` are written under `.cursor/code-review-and-tests_data/` (Cursor / Grok Build) or `.claude/code-review-and-tests_data/` (Claude Code). Git ignores them when the saved workspace choice is `all` or `prompts`.
+Tests, review reports, `FINDINGS.md`, and `findings.json` are written under `.cursor/code-review-and-tests_data/` (Cursor / Grok Build) or `.claude/code-review-and-tests_data/` (Claude Code). The skill does not add those paths to `.gitignore`.
 
 The flow always stops after `<tool-dir>/code-review-and-tests_data/FINDINGS.md` so you can choose what to fix. Each fix waits for your approval.
 

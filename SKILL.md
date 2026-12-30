@@ -18,18 +18,6 @@ The tool you run in decides, always. In this skill, `<tool-dir>` means:
 
 Each hook config passes `--tool cursor` or `--tool claude`, so the hook only ever writes to its own tool's folder. The two logs are separate; never read or write the other tool's folder.
 
-## Gitignore choice (once per workspace)
-
-Do not edit `.gitignore` yourself. The choice is saved in `.code-review-and-tests.gitignore.json` at the project root and reused on later runs.
-
-Before the review, run `node <tool-dir>/hooks/log-prompt.mjs --tool <tool> --gitignore-status`. If `saved` is false, ask the user once:
-
-- `all`: ignore the whole `.cursor/` and `.claude/` folders
-- `prompts`: ignore the prompt folders and the skill data folders. This is the default answer.
-- `none`: ignore none of them
-
-Then run `node <tool-dir>/hooks/log-prompt.mjs --tool <tool> --set-gitignore <choice>`. If they do not answer, use `prompts`. After that, follow the saved choice. Do not ask again unless they want to change it.
-
 ## Generated output: `<data>`
 
 Anything this skill creates for tests, reviews, and findings lives in `<tool-dir>/code-review-and-tests_data/`. Call this `<data>` below:
@@ -37,7 +25,7 @@ Anything this skill creates for tests, reviews, and findings lives in `<tool-dir
 - Cursor / Grok Build: `.cursor/code-review-and-tests_data/`
 - Claude Code: `.claude/code-review-and-tests_data/`
 
-Keep tests, reports, `FINDINGS.md`, and `findings.json` in that folder, not at the project root and not in the project's own `test/` or `tests/` folder. Whether git ignores the folder depends on the saved workspace choice (`all` or `prompts` ignore it; `none` does not). Do not commit it unless the choice is `none` and the user asks.
+Keep tests, reports, `FINDINGS.md`, and `findings.json` in that folder, not at the project root and not in the project's own `test/` or `tests/` folder. Do not edit `.gitignore`. Do not commit `<data>` unless the user asks.
 
 ```text
 <data>/
@@ -54,7 +42,7 @@ Run the skill tests with `node --test "<data>/tests/**/*.test.js"` (use `*.test.
 
 ## The prompt log (the spec)
 
-A hook saves every user prompt into one file per feature: `<tool-dir>/prompts/<feature>.md`, with `_index.json` naming the `active` feature and a one-line `description` of each feature. The hook does not edit `.gitignore` until a choice is saved for this root. Reviewers use the log to judge logic against what the user actually asked for.
+A hook saves every user prompt into one file per feature: `<tool-dir>/prompts/<feature>.md`, with `_index.json` naming the `active` feature and a one-line `description` of each feature. The hook does not edit `.gitignore`. Reviewers use the log to judge logic against what the user actually asked for.
 
 - **Capture (code):** `hooks/log-prompt.mjs` runs on every prompt (Cursor `beforeSubmitPrompt`, Claude Code `UserPromptSubmit`). It is plain Node with no AI: it adds the prompt to the **active** feature with the next id (`P-001`, `P-002`, ... unique across the whole folder), skips a double-fire, and never blocks or changes the prompt.
 - **Pick the feature (agent, by meaning):** at the start of each turn, the always-on rule (`rules/prompt-log.mdc` / `rules/CLAUDE.prompt-log.md`) has the agent compare the prompt with the active feature and with each feature's description. Same feature, small talk, or a question about the tool → leave it. Going back to an earlier feature → `node <tool-dir>/hooks/log-prompt.mjs --tool <tool> --switch "<slug>" --move-last`. New feature → the same with a new name plus `--describe "<one line>"`, and `--carry-over` only when the earlier feature's context still applies. The agent asks the user only when it is truly unclear. There is no keyword to type. In Claude Code the hook also hands the agent a short note with the new id, the feature list and the exact command; Cursor can't take that note, so there the agent reads `_index.json`.
@@ -108,14 +96,14 @@ flowchart TD
    - **No `package.json`:** tell the subagents; dependency checks are skipped and tests use `.mjs` files.
    - **No git repo:** say so. Fixers then run one at a time in this folder (no worktrees), and you show before/after snippets instead of `git diff`.
    - **The skill's own files** (templates, scripts) are in `<tool-dir>/skills/code-review-and-tests/`. Call this `<skill>` below and give the full paths to subagents, because they don't run from the skill folder.
-   - **Create `<data>`** if it is missing (`tests/` and `reports/fixes/` inside it). Confirm the workspace gitignore choice is saved (see above). Give every subagent the full path of `<data>`.
+   - **Create `<data>`** if it is missing (`tests/` and `reports/fixes/` inside it). Give every subagent the full path of `<data>`.
 2. **Find the spec.** Read `<tool-dir>/prompts/_index.json` and take the active feature's file. If the user asks to review a different feature, use that feature's file instead (match by its description). If it has `needs-summary: true` or `needs-carryover: true`, do that first (see `rules/prompt-log.mdc`) so the subagents get a clean summary. If there is no prompt log, carry on and tell the user the review has no stated spec.
 3. **Run test-writer and static-reviewer in parallel.** Give each one the scope, the project facts from step 1, and the prompt log path from step 2. They don't depend on each other.
 4. **Run findings-lister** after both finish. If one report is missing, run it on the one that exists and say so.
    Then check its output: `node <skill>/scripts/check-findings.mjs <data>/findings.json`. If it prints problems, send them back to findings-lister to fix. Don't show the list to the human until it passes.
 5. **Stop. Show the human `<data>/FINDINGS.md`.** Ask which findings to fix and which are `wont-fix`. Do not start any fixer before this answer.
 6. **Plan fixer batches** for the approved findings (see rules below). Set `wont-fix` on the ones the human declined.
-7. **Launch one fixer per finding.** Pass the finding id, the full path to `<data>/findings.json`, and (in parallel mode) the worktree folder plus the full path of `<data>/reports/fixes/` in the main checkout. Show each fixer's app-code diff, and the test file changes (those files are gitignored, so `git diff` will not show them), and wait for approval.
+7. **Launch one fixer per finding.** Pass the finding id, the full path to `<data>/findings.json`, and (in parallel mode) the worktree folder plus the full path of `<data>/reports/fixes/` in the main checkout. Show each fixer's app-code diff, and the test file changes (`git diff` may not show them if they are untracked), and wait for approval.
    - **Approved:** commit the app-code change on the fix branch, merge (see rules below), copy any updated tests from the worktree back into the main checkout `<data>/tests/`, and set the finding to `fixed` in `<data>/findings.json`.
    - **Rejected:** throw the change away (`git checkout -- .` in that worktree, or remove the worktree and branch) and set the finding back to `open` (or `wont-fix` if the human says so). Leave the tests in `<data>` as they were before that fixer.
 8. **Finish.** Run `node --test "<data>/tests/**/*.test.js"` (and the project's own test command, if it has one) and give a short summary: fixed, still open, wont-fix, and test results before vs after.
@@ -148,11 +136,11 @@ flowchart TD
     rules/prompt-log.mdc    always-on rule: pick the feature by meaning, read/summarize the log
     skills/code-review-and-tests/   SKILL.md, scripts/, templates/
     agents/                 test-writer.md, static-reviewer.md, findings-lister.md, fixer.md
-    prompts/                ignored when the saved choice is all or prompts
+    prompts/                prompt log (do not commit unless the user asks)
       _index.json           active feature, lastId, each feature's file, description, status, updated
       <feature>.md          carry-over, requirements summary, prompt log
       archive/<feature>-1.md  old prompts moved out by compaction
-    code-review-and-tests_data/   ignored when the saved choice is all or prompts
+    code-review-and-tests_data/   tests, reports, findings (do not commit unless the user asks)
       tests/                test-writer: *.test.js files (run with node --test "<data>/tests/**/*.test.js")
       reports/
         tests.json          test-writer: results + failing tests
@@ -215,7 +203,7 @@ Category `test` is for a failing test that no static finding explains and whose 
 
 - Only the fixer edits app code, and only for one finding.
 - Use only your own tool's folder (`.cursor/` in Cursor, `.claude/` in Claude Code).
-- Read the prompt log before judging logic. Never edit old prompt entries. Do not commit the prompts folder or `<data>` unless the saved gitignore choice is `none` and the user asks.
+- Read the prompt log before judging logic. Never edit old prompt entries. Do not edit `.gitignore`. Do not commit the prompts folder or `<data>` unless the user asks.
 - Write tests, reports, and findings only under `<data>`. Never put them at the project root or in the project's own test folder.
 - Never weaken a test to make it pass.
 - Never install packages, push, or deploy without asking the human first.

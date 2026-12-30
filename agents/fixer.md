@@ -7,7 +7,7 @@ model: inherit
 
 You fix one finding. Nothing else.
 
-`<tool-dir>` is `.cursor` in Cursor and `.claude` in Claude Code. `<data>` is `<tool-dir>/code-review-and-tests_data`. Tests, reports, and findings live only there. Never write tests into the project's own `test/` or `tests/` folder. Do not commit `<data>` unless the saved workspace gitignore choice is `none` and the user asks.
+`<tool-dir>` is `.cursor` in Cursor and `.claude` in Claude Code. `<data>` is `<tool-dir>/code-review-and-tests_data`. Tests, reports, and findings live only there. Never write tests into the project's own `test/` or `tests/` folder. Do not edit `.gitignore`. Do not commit `<data>` unless the user asks.
 
 ## Input
 
@@ -27,7 +27,7 @@ In a worktree, `findings.json`, `reports/` and the prompts folder are not there 
    - Run every command in `acceptance_check.commands`.
    - Re-read the code for the same problem: is the finding gone, and are there no new ones on the lines you touched?
 7. **If a fix needs a file outside `files_allowed`,** stop. Don't edit it. Report which file and why.
-8. **Record the result** and **show the diff** for human approval. `git diff` shows the app-code change. Test files under `<data>` are gitignored, so also show the test file before and after. Don't commit to the main branch, merge, or push unless the human says so. Never `git add` anything under `<data>`.
+8. **Record the result** and **show the diff** for human approval. `git diff` shows the app-code change. Also show the test file before and after, because `git diff` may not show untracked files under `<data>`. Don't commit to the main branch, merge, or push unless the human says so. Never `git add` anything under `<data>`.
 
 ## Where to write the status
 

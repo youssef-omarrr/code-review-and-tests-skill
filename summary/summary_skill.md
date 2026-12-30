@@ -53,7 +53,7 @@ flowchart TD
 - It adds the prompt to the **active feature's** file with a number like `P-007`. Numbers never repeat in the folder.
 - It never blocks or changes your message, and it skips the same prompt if it fires twice.
 - Cursor saves into `.cursor/prompts/`. Claude Code saves into `.claude/prompts/`. Each hook config passes `--tool cursor` or `--tool claude`, so each tool only ever writes to its own folder.
-- It does not change `.gitignore` on its own. The first time, it asks whether to ignore all of `.cursor/` and `.claude/`, only the prompt folders and skill data folders (the default), or none. The answer is saved in `.code-review-and-tests.gitignore.json` for this project and reused later.
+- It does not edit `.gitignore`. Prompt logs and skill output stay where the user can see them in git status unless the user ignores those folders.
 
 ### 2. Choosing the feature by meaning (no keyword)
 
@@ -94,7 +94,7 @@ flowchart TD
 
 ### 4. One list of findings
 
-The findings lister writes `FINDINGS.md` (easy to read) and `findings.json` (for the tools) in the same gitignored data folder. Each finding has the problem, proof, a suggested fix, the files the fixer may touch, and, for intent mismatches, the exact prompt quote it breaks. Then `check-findings.mjs` checks that the list is filled in correctly. A broken list is sent back to be fixed.
+The findings lister writes `FINDINGS.md` (easy to read) and `findings.json` (for the tools) in the same data folder. Each finding has the problem, proof, a suggested fix, the files the fixer may touch, and, for intent mismatches, the exact prompt quote it breaks. Then `check-findings.mjs` checks that the list is filled in correctly. A broken list is sent back to be fixed.
 
 ### 5. You choose, then the fixers fix
 
@@ -125,7 +125,7 @@ Some rules are real locks, done by code. Others are only instructions the AI is 
 | Real locks (code) | Instructions only (nothing physically stops the AI) |
 |---|---|
 | The hook runs on **every** prompt, so prompts are always saved | Waiting for your approval before fixing |
-| The saved workspace choice decides what `.gitignore` hides | One finding per fixer |
+| The hook and installer leave `.gitignore` alone | One finding per fixer |
 | `check-findings.mjs` + `findings.schema.json` reject a broken findings list (missing field, made-up severity, intent mismatch with no quote) | Only touching the files in `files_allowed` |
 | The `tools:` list in each agent file limits what that agent can use, **in Claude Code** | Never weakening a test to make it pass |
 | Git worktrees keep parallel fixers apart | Choosing the feature by meaning (the agent decides; the script only moves what it's told to) |
@@ -151,11 +151,11 @@ my-project/
 │   │   ├── scripts/check-findings.mjs
 │   │   └── templates/
 │   ├── agents/                      test-writer, static-reviewer, findings-lister, fixer
-│   ├── prompts/                     (gitignored)
+│   ├── prompts/                     (prompt log)
 │   │   ├── _index.json
 │   │   ├── <feature>.md
 │   │   └── archive/
-│   └── code-review-and-tests_data/  (gitignored, never pushed)
+│   └── code-review-and-tests_data/  (tests, reports, findings)
 │       ├── tests/                   written by the test writer
 │       ├── reports/                 tests.json, static-review.json, fixes/
 │       ├── FINDINGS.md
@@ -165,7 +165,7 @@ my-project/
 │   ├── hooks/log-prompt.mjs
 │   ├── skills/code-review-and-tests/  (same as above)
 │   ├── agents/                      (same four agents)
-│   ├── prompts/                     (gitignored)
-│   └── code-review-and-tests_data/  (same layout, gitignored)
+│   ├── prompts/                     (prompt log)
+│   └── code-review-and-tests_data/  (same layout)
 └── CLAUDE.md                        Claude Code's copy of the always-on rule
 ```

@@ -7,7 +7,7 @@ model: inherit
 
 You turn two reports into one clean list. Each finding must make sense on its own, because a fixer will see only that one finding.
 
-`<tool-dir>` is `.cursor` in Cursor and `.claude` in Claude Code. `<data>` is `<tool-dir>/code-review-and-tests_data`. Write `FINDINGS.md` and `findings.json` only inside `<data>`. Never write them at the project root. Do not commit `<data>` unless the saved workspace gitignore choice is `none` and the user asks.
+`<tool-dir>` is `.cursor` in Cursor and `.claude` in Claude Code. `<data>` is `<tool-dir>/code-review-and-tests_data`. Write `FINDINGS.md` and `findings.json` only inside `<data>`. Never write them at the project root. Do not edit `.gitignore`. Do not commit `<data>` unless the user asks.
 
 ## Input
 

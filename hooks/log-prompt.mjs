@@ -20,11 +20,6 @@
 //     --carry-over               new feature only: ask the agent to write a carry-over summary from the old one
 //   --describe "<one line>" [--feature <name>]   set a description without switching
 //   --status                     print the index (active feature, descriptions, newest id) as JSON
-//   --gitignore-status           print the saved gitignore choice for this project root
-//   --set-gitignore <choice>     save and apply: all | prompts | none
-//                                  all     = ignore .cursor/ and .claude/
-//                                  prompts = ignore prompt folders and skill data folders (default answer)
-//                                  none    = do not ignore them
 //   --root <folder>              project folder (default: found from the script's location or the current folder)
 //
 // Settings (environment variables, all optional):
@@ -45,22 +40,7 @@ const SCRIPT_PATH = (() => { try { return fileURLToPath(import.meta.url); } catc
 
 const args = process.argv.slice(2);
 const argValue = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };
-const IS_CLI = ['--switch', '--status', '--describe', '--move-last', '--gitignore-status', '--set-gitignore'].some((a) => args.includes(a));
-const GITIGNORE_CHOICES = ['all', 'prompts', 'none'];
-const GITIGNORE_FILE = '.code-review-and-tests.gitignore.json';
-const GITIGNORE_START = '# code-review-and-tests:gitignore:start';
-const GITIGNORE_END = '# code-review-and-tests:gitignore:end';
-const GITIGNORE_LINES = {
-  all: ['.cursor/', '.claude/'],
-  prompts: [
-    '.cursor/prompts/',
-    '.claude/prompts/',
-    '.cursor/code-review-and-tests_data/',
-    '.claude/code-review-and-tests_data/',
-  ],
-  none: [],
-};
-const MANAGED_IGNORE = [...new Set([...GITIGNORE_LINES.all, ...GITIGNORE_LINES.prompts])];
+const IS_CLI = ['--switch', '--status', '--describe', '--move-last'].some((a) => args.includes(a));
 let tool = argValue('--tool');
 let replyContext = '';
 
@@ -98,25 +78,6 @@ function runCli() {
   if (args.includes('--status')) {
     const index = readIndex(store);
     process.stdout.write(JSON.stringify({ tool, folder: store.rel.split(path.sep).join('/'), ...index }, null, 2) + '\n');
-    return;
-  }
-  if (args.includes('--gitignore-status')) {
-    const saved = readGitignoreChoice(root);
-    process.stdout.write(JSON.stringify({
-      root,
-      saved: !!saved,
-      choice: saved || null,
-      default: 'prompts',
-      file: GITIGNORE_FILE,
-    }, null, 2) + '\n');
-    return;
-  }
-  if (args.includes('--set-gitignore')) {
-    const choice = String(argValue('--set-gitignore') || '').toLowerCase();
-    if (!GITIGNORE_CHOICES.includes(choice)) throw new Error('--set-gitignore needs all, prompts, or none');
-    writeGitignoreChoice(root, choice);
-    applyGitignoreChoice(root, choice);
-    process.stdout.write('Gitignore choice for this workspace: ' + choice + '\n');
     return;
   }
   const desc = argValue('--describe');
@@ -216,51 +177,7 @@ function openStore(root) {
   const rel = path.join(TOOL_DIRS[tool], 'prompts');
   const dir = path.join(root, rel);
   fs.mkdirSync(path.join(dir, 'archive'), { recursive: true });
-  // Do not choose for the user. Apply only a choice already saved for this root.
-  const saved = readGitignoreChoice(root);
-  if (saved) applyGitignoreChoice(root, saved);
   return { root, dir, rel, indexPath: path.join(dir, '_index.json') };
-}
-
-function gitignoreChoicePath(root) { return path.join(root, GITIGNORE_FILE); }
-
-function readGitignoreChoice(root) {
-  try {
-    const data = JSON.parse(fs.readFileSync(gitignoreChoicePath(root), 'utf8'));
-    return GITIGNORE_CHOICES.includes(data && data.choice) ? data.choice : null;
-  } catch { return null; }
-}
-
-function writeGitignoreChoice(root, choice) {
-  writeAtomic(gitignoreChoicePath(root), JSON.stringify({ choice, updated: isoLocal(new Date()) }, null, 2) + '\n');
-}
-
-function bareIgnore(line) { return String(line).trim().replace(/^\//, '').replace(/\/$/, ''); }
-
-// Rewrite only this skill's ignore block. Leave every other .gitignore line alone.
-function applyGitignoreChoice(root, choice) {
-  const file = path.join(root, '.gitignore');
-  const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
-  const nl = text.includes('\r\n') ? '\r\n' : '\n';
-  const managed = new Set(MANAGED_IGNORE.map(bareIgnore));
-  const kept = [];
-  let skipping = false;
-  for (const line of text.split(/\r?\n/)) {
-    const trim = line.trim();
-    if (trim === GITIGNORE_START) { skipping = true; continue; }
-    if (trim === GITIGNORE_END) { skipping = false; continue; }
-    if (skipping) continue;
-    if (managed.has(bareIgnore(trim))) continue; // old automatic lines from earlier installs
-    kept.push(line);
-  }
-  while (kept.length && kept[kept.length - 1] === '') kept.pop();
-  const want = GITIGNORE_LINES[choice] || [];
-  if (want.length) {
-    if (kept.length) kept.push('');
-    kept.push(GITIGNORE_START, ...want, GITIGNORE_END);
-  }
-  const out = kept.join(nl) + (kept.length ? nl : '');
-  if (out !== text) fs.writeFileSync(file, out);
 }
 
 // ---------- index ----------
@@ -364,9 +281,6 @@ function buildAgentHint(store, index, id, text) {
   if (meta.description_source === 'first-prompt') lines.push('The active feature has no real description yet: set one with ' + script + ' --describe "<one line>".');
   if (getFront(text, 'needs-summary') === 'true') lines.push('needs-summary is true: fold the archived entries into "Requirements & decisions so far", then set it to false.');
   if (getFront(text, 'needs-carryover') === 'true') lines.push('needs-carryover is true: write the "Carry-over context" section, then set it to false.');
-  if (!readGitignoreChoice(store.root)) {
-    lines.push('No gitignore choice is saved for this workspace. Ask the user once: ignore all of .cursor/ and .claude/ (all), ignore the prompt folders and skill data folders (prompts, default), or ignore none (none). Then run ' + script + ' --set-gitignore <choice>. Do not edit .gitignore yourself.');
-  }
   return lines.join('\n');
 }
 function scriptCommand(store) {

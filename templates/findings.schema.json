@@ -49,7 +49,7 @@
     },
     "spec_file": {
       "type": "string",
-      "description": "Active feature prompt log used as the spec, e.g. .cursor/prompts/checkout-flow.md (Cursor) or .claude/prompts/checkout-flow.md (Claude Code)"
+      "description": "Active feature spec used as the review spec, e.g. .cursor/prompts/checkout-flow.md (Cursor) or .claude/prompts/checkout-flow.md (Claude Code)"
     }
   },
   "additionalProperties": false,
@@ -144,7 +144,7 @@
           }
         },
         "spec_reference": {
-          "description": "What the user asked for (from the prompt log). Required for intent-mismatch findings; use it for logic findings when a prompt states the rule.",
+          "description": "What the user asked for (from the spec file). Required for intent-mismatch findings; use it for logic findings when the spec states the rule.",
           "type": "object",
           "required": [
             "file",

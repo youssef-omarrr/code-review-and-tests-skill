@@ -1,91 +1,85 @@
 # code-review-and-tests
 
-Repo: [github.com/youssef-omarrr/code-review-and-tests-skill](https://github.com/youssef-omarrr/code-review-and-tests-skill)
-
-A small team of AI subagents that reads what you asked for (a saved prompt log per feature), reviews a Node.js project, writes tests, lists every problem in one place, and fixes them one at a time while you approve each fix.
+A small team of AI subagents that first records what you asked for (a spec file per feature), reviews a Node.js project, writes tests, lists every problem in one place, and fixes them one at a time while you approve each fix.
 
 | Agent | Does |
 |---|---|
-| test-writer | Turns the prompt log's rules and edge cases into `node --test` tests in `<tool-dir>/code-review-and-tests_data/tests/`, reports failing ones |
+| test-writer | Turns the spec's rules and edge cases into `node --test` tests in `<tool-dir>/code-review-and-tests_data/tests/`, reports failing ones |
 | static-reviewer | Reads the code for intent mismatches (code ≠ what you asked), logic, security, speed, messy code, and dependency problems |
 | findings-lister | Merges both into `<tool-dir>/code-review-and-tests_data/FINDINGS.md` + `findings.json` |
 | fixer | Fixes ONE finding, adds a regression test in the data folder, shows the diff |
 
-`SKILL.md` is the orchestrator that runs them in order. `hooks/log-prompt.mjs` saves every prompt you send into a per-feature file so the agents know what the code should do: `.cursor/prompts/<feature>.md` in Cursor, `.claude/prompts/<feature>.md` in Claude Code.
+`SKILL.md` is the orchestrator that runs them in order. At the start of a review it asks what the feature should do and/or summarizes the requirements already in the conversation, then writes that spec to `.cursor/prompts/<feature>.md` in Cursor or `.claude/prompts/<feature>.md` in Claude Code.
 
 ## Install
 
 The skill is installed **per project**. Paths below are relative to the project root. Each tool uses only its own folder: Cursor and Grok Build always use `.cursor/`, Claude Code always uses `.claude/`.
 
-You need Node 18 or newer on your `PATH`, and git (or a way to download a ZIP). Pick one of the three options.
+You need Node 18 or newer on your `PATH`. Unpack this skill package so you have a folder that contains `SKILL.md`, `agents/`, `scripts/`, `templates/`, `install.sh` and `install.ps1`. Call that folder `<skill-package>` below.
 
 ### Option 1: Let the AI install it (easiest)
 
-Copy this prompt into the Grok Build, Cursor or Claude Code chat:
+Copy this prompt into the Grok Build, Cursor or Claude Code chat, and attach or point at the unpacked skill package:
 
 ```text
-Install the "code-review-and-tests" skill into this project from https://github.com/youssef-omarrr/code-review-and-tests-skill
+Install the "code-review-and-tests" skill into this project from the unpacked skill package.
 
-1. Clone the repo into a temp folder: git clone --depth 1 https://github.com/youssef-omarrr/code-review-and-tests-skill <temp-folder>. If git is not available, download https://github.com/youssef-omarrr/code-review-and-tests-skill/archive/refs/heads/main.zip and unzip it into a temp folder instead.
+1. Find the unpacked package folder (it contains SKILL.md, agents/, scripts/, templates/, install.sh and install.ps1). If you cannot find it, ask me.
 2. Detect which tool you are running in: Cursor or Grok Build -> .cursor/ ; Claude Code -> .claude/. If you cannot tell, ask me.
-3. Run the installer from the temp folder against this project's root: install.sh on macOS/Linux, or install.ps1 in PowerShell on Windows, passing the project root and the tool (cursor, claude). If you cannot run it, copy the files by hand as listed in the README "Option 3: Manual" section.
-4. If .cursor/hooks.json or .claude/settings.json already exists, merge the prompt-log hook into it. Never overwrite or drop existing hooks or settings.
-5. Do not edit .gitignore. The skill does not add ignore lines.
-6. Do not overwrite an existing agent file in .cursor/agents/ or .claude/agents/ that has different content; skip it and tell me.
-7. Verify: list the installed files; run "node --check" on the installed log-prompt.mjs; run the hook once with sample input, e.g. echo '{"prompt":"install test","hook_event_name":"beforeSubmitPrompt"}' | node .cursor/hooks/log-prompt.mjs --tool cursor (for Claude Code: echo '{"prompt":"install test","hook_event_name":"UserPromptSubmit"}' | node .claude/hooks/log-prompt.mjs --tool claude); confirm <tool-dir>/prompts/ was created. Confirm .gitignore was not changed.
-8. Delete the temp folder, then report what you installed, what you merged, what you skipped, and the verification results. Remind me to restart the tool.
+3. Run the installer from the package folder against this project's root: install.sh on macOS/Linux, or install.ps1 in PowerShell on Windows, passing the project root and the tool (cursor, claude). If you cannot run it, copy the files by hand as listed in the README "Option 3: Manual" section.
+4. Do not edit .gitignore. The skill does not add ignore lines.
+5. Do not overwrite an existing agent file in .cursor/agents/ or .claude/agents/ that has different content; skip it and tell me.
+6. Verify: list the installed files; run "node --check" on the installed scripts/check-findings.mjs; confirm .gitignore was not changed.
+7. Report what you installed, what you skipped, and the verification results. Remind me to restart the tool.
 ```
 
 ### Option 2: One command
 
-Run these from the project root. They clone the repo to a temp folder, install into the current project, and delete the clone. The installer's first argument is the project folder (`.` = the current folder), the second is the tool: `cursor` (default, also for Grok Build), `claude`, or `both`.
+Run these from the project root, with `<skill-package>` replaced by the unpacked package folder. The installer's first argument is the project folder (`.` = the current folder), the second is the tool: `cursor` (default, also for Grok Build), `claude`, or `both`.
 
 **Windows (PowerShell)**
 ```powershell
 # Cursor / Grok Build
-$tmp = Join-Path $env:TEMP "crt-skill"; Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue; git clone --depth 1 https://github.com/youssef-omarrr/code-review-and-tests-skill.git $tmp; & "$tmp\install.ps1" . cursor; Remove-Item $tmp -Recurse -Force
+& "<skill-package>\install.ps1" . cursor
 
 # Claude Code
-$tmp = Join-Path $env:TEMP "crt-skill"; Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue; git clone --depth 1 https://github.com/youssef-omarrr/code-review-and-tests-skill.git $tmp; & "$tmp\install.ps1" . claude; Remove-Item $tmp -Recurse -Force
+& "<skill-package>\install.ps1" . claude
 
 # Both tools
-$tmp = Join-Path $env:TEMP "crt-skill"; Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue; git clone --depth 1 https://github.com/youssef-omarrr/code-review-and-tests-skill.git $tmp; & "$tmp\install.ps1" . both; Remove-Item $tmp -Recurse -Force
+& "<skill-package>\install.ps1" . both
 ```
 
 **macOS / Linux (bash)**
 ```bash
 # Cursor / Grok Build
-rm -rf /tmp/crt && git clone --depth 1 https://github.com/youssef-omarrr/code-review-and-tests-skill.git /tmp/crt && bash /tmp/crt/install.sh . cursor && rm -rf /tmp/crt
+bash <skill-package>/install.sh . cursor
 
 # Claude Code
-rm -rf /tmp/crt && git clone --depth 1 https://github.com/youssef-omarrr/code-review-and-tests-skill.git /tmp/crt && bash /tmp/crt/install.sh . claude && rm -rf /tmp/crt
+bash <skill-package>/install.sh . claude
 
 # Both tools
-rm -rf /tmp/crt && git clone --depth 1 https://github.com/youssef-omarrr/code-review-and-tests-skill.git /tmp/crt && bash /tmp/crt/install.sh . both && rm -rf /tmp/crt
+bash <skill-package>/install.sh . both
 ```
 
-**Keep a copy:** clone the repo once, then run its installer in each project. Run `git pull` in the clone to get updates.
+**Keep a copy:** keep the unpacked package, then run its installer in each project.
 
 ```bash
-git clone https://github.com/youssef-omarrr/code-review-and-tests-skill.git ~/code-review-and-tests-skill
 # later, from a project root (macOS / Linux):
-bash ~/code-review-and-tests-skill/install.sh . cursor
+bash <skill-package>/install.sh . cursor
 # Windows (PowerShell):
-& "$HOME\code-review-and-tests-skill\install.ps1" . cursor
+& "<skill-package>\install.ps1" . cursor
 ```
 
 What the installer does:
-- Checks that Node 18+ is available, and stops before changing anything if an existing `hooks.json` or `settings.json` is not valid JSON.
-- Copies the skill, agents, hook and rule into the right folders (see Option 3).
-- Adds the prompt-log hook to `.cursor/hooks.json` (Cursor / Grok Build) or `.claude/settings.json` (Claude Code). If the file already exists, the hook is merged in and your other hooks and settings stay.
-- Claude Code only: adds the prompt-log rule to the project's `CLAUDE.md`, between two marker comments.
+- Checks that Node 18+ is available.
+- Copies the skill and agents into the right folders (see Option 3).
 - Does not edit `.gitignore`.
 - Leaves an existing agent file alone if it has the same name but different content, and tells you. Use `-Force` / `--force` to overwrite it.
 - Is safe to run again: nothing is duplicated.
 
 ### Option 3: Manual
 
-Get the repo first (`git clone https://github.com/youssef-omarrr/code-review-and-tests-skill.git`, or download the ZIP), then copy these files from the repo into the project:
+Copy these files from the unpacked package into the project:
 
 **Cursor / Grok Build**
 ```text
@@ -96,11 +90,7 @@ agents/test-writer.md       -> .cursor/agents/test-writer.md
 agents/static-reviewer.md   -> .cursor/agents/static-reviewer.md
 agents/findings-lister.md   -> .cursor/agents/findings-lister.md
 agents/fixer.md             -> .cursor/agents/fixer.md
-hooks/log-prompt.mjs        -> .cursor/hooks/log-prompt.mjs
-rules/prompt-log.mdc        -> .cursor/rules/prompt-log.mdc
-templates/hooks.cursor.json -> .cursor/hooks.json   (only if .cursor/hooks.json does not exist yet)
 ```
-If `.cursor/hooks.json` already exists, add the `beforeSubmitPrompt` entry from `templates/hooks.cursor.json` to its `hooks` object instead of replacing the file.
 
 **Claude Code**
 ```text
@@ -111,28 +101,23 @@ agents/test-writer.md       -> .claude/agents/test-writer.md
 agents/static-reviewer.md   -> .claude/agents/static-reviewer.md
 agents/findings-lister.md   -> .claude/agents/findings-lister.md
 agents/fixer.md             -> .claude/agents/fixer.md
-hooks/log-prompt.mjs        -> .claude/hooks/log-prompt.mjs
 ```
-Then merge the `UserPromptSubmit` entry from `templates/claude-settings.hooks.json` into `.claude/settings.json` (under `hooks`), and paste the contents of `rules/CLAUDE.prompt-log.md` into the project's `CLAUDE.md`.
 
 Notes:
 - The `tools:` line in each agent file limits what the agent can use in Claude Code. Cursor ignores that line, so there "never edit app code" is an instruction only.
 - The agent files must sit directly in the `agents/` folder, not inside the skill folder, or they won't load as subagents.
-- The hook needs Node on your `PATH` (same Node as `node --test`). It works on Windows, macOS and Linux.
-- If you use both tools on one project, install both sets (`both`). Each keeps its own log (`.cursor/prompts/` and `.claude/prompts/`); they are not shared. If Cursor also runs your Claude Code hooks, the `--tool claude` hook sees it is inside Cursor and does nothing, so Cursor still writes only to `.cursor/`.
+- If you use both tools on one project, install both sets (`both`). Each keeps its own spec (`.cursor/prompts/` and `.claude/prompts/`); they are not shared.
 
 ### Check it works
 
 1. Restart Cursor / Grok Build / Claude Code so it loads the new files.
-2. Send any prompt.
-3. Check that the prompts folder appeared: `.cursor/prompts/` in Cursor / Grok Build, `.claude/prompts/` in Claude Code.
+2. Ask: "Review this code and add tests".
+3. The orchestrator should ask what the feature should do (or summarize the conversation) and then write `.cursor/prompts/` in Cursor / Grok Build, or `.claude/prompts/` in Claude Code, once there is a stated spec.
 4. Confirm the install did not change `.gitignore`. The prompts folder may appear in `git status`.
-
-If the folder does not appear, the hook did not fire. Cursor / Grok Build: check the Hooks tab and the Hooks output channel. Claude Code: run `/hooks`. Also check that `node --version` works in a terminal.
 
 ### Update
 
-Run the update in each project that already has an older copy. The installer refreshes `SKILL.md`, the hook, the Cursor rule, templates, and scripts. Saved prompts and generated review output stay in place. Hook settings are merged, not replaced.
+Run the update in each project that already has an older copy. The installer refreshes `SKILL.md`, templates, and scripts. Saved specs and generated review output stay in place.
 
 Use `-Force` in PowerShell, or `--force` on macOS / Linux. Without that flag, an agent file that differs from the new one is kept, so the old agent instructions stay.
 
@@ -142,19 +127,13 @@ The installer does not edit `.gitignore`. Lines an older install already added s
 
 ```powershell
 # Cursor / Grok Build
-$tmp = Join-Path $env:TEMP "crt-skill"; Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue; git clone --depth 1 https://github.com/youssef-omarrr/code-review-and-tests-skill.git $tmp; & "$tmp\install.ps1" . cursor -Force; Remove-Item $tmp -Recurse -Force
+& "<skill-package>\install.ps1" . cursor -Force
 
 # Claude Code
-$tmp = Join-Path $env:TEMP "crt-skill"; Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue; git clone --depth 1 https://github.com/youssef-omarrr/code-review-and-tests-skill.git $tmp; & "$tmp\install.ps1" . claude -Force; Remove-Item $tmp -Recurse -Force
+& "<skill-package>\install.ps1" . claude -Force
 
 # Both tools
-$tmp = Join-Path $env:TEMP "crt-skill"; Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue; git clone --depth 1 https://github.com/youssef-omarrr/code-review-and-tests-skill.git $tmp; & "$tmp\install.ps1" . both -Force; Remove-Item $tmp -Recurse -Force
-```
-
-If you kept a local clone, run `git pull` in that clone, then from the project root:
-
-```powershell
-& "$HOME\code-review-and-tests-skill\install.ps1" . cursor -Force
+& "<skill-package>\install.ps1" . both -Force
 ```
 
 **AI agent**
@@ -162,16 +141,15 @@ If you kept a local clone, run `git pull` in that clone, then from the project r
 Copy this prompt into the Grok Build, Cursor, or Claude Code chat:
 
 ```text
-Update the "code-review-and-tests" skill in this project from https://github.com/youssef-omarrr/code-review-and-tests-skill
+Update the "code-review-and-tests" skill in this project from the unpacked skill package.
 
-1. Clone the repo into a temp folder: git clone --depth 1 https://github.com/youssef-omarrr/code-review-and-tests-skill <temp-folder>. If git is not available, download https://github.com/youssef-omarrr/code-review-and-tests-skill/archive/refs/heads/main.zip and unzip it into a temp folder instead.
+1. Find the unpacked package folder (it contains SKILL.md, agents/, scripts/, templates/, install.sh and install.ps1). If you cannot find it, ask me.
 2. Detect which tool you are running in: Cursor or Grok Build -> .cursor/ ; Claude Code -> .claude/. If both are already installed, update both. If you cannot tell, ask me.
-3. Run the installer from the temp folder against this project's root, with force so changed agent files are replaced: install.ps1 on Windows PowerShell with -Force, or install.sh on macOS/Linux with --force. Pass the project root and the tool (cursor, claude, or both).
+3. Run the installer from the package folder against this project's root, with force so changed agent files are replaced: install.ps1 on Windows PowerShell with -Force, or install.sh on macOS/Linux with --force. Pass the project root and the tool (cursor, claude, or both).
 4. Do not edit .gitignore. Leave any lines an older install already added.
-5. Claude Code only: if CLAUDE.md already contains the prompt-log block, replace the text between <!-- code-review-and-tests:prompt-log:start --> and <!-- code-review-and-tests:prompt-log:end --> with the current rules/CLAUDE.prompt-log.md. The installer does not refresh that block when the markers are already there.
-6. Do not delete saved prompts in <tool-dir>/prompts/, generated output in <tool-dir>/code-review-and-tests_data/, or unrelated hooks and settings.
-7. Verify: list the updated files; run "node --check" on the installed log-prompt.mjs; confirm the four agent files match the repo copies; confirm .gitignore was not changed.
-8. Delete the temp folder, then report what you updated, what you skipped, and the verification results. Remind me to restart the tool.
+5. Do not delete saved specs in <tool-dir>/prompts/ or generated output in <tool-dir>/code-review-and-tests_data/.
+6. Verify: list the updated files; run "node --check" on the installed scripts/check-findings.mjs; confirm the four agent files match the package copies; confirm .gitignore was not changed.
+7. Report what you updated, what you skipped, and the verification results. Remind me to restart the tool.
 ```
 
 After the update, restart Cursor, Grok Build, or Claude Code.
@@ -182,18 +160,15 @@ Old `tests/`, `reports/`, `FINDINGS.md`, and `findings.json` files at the projec
 
 Delete these, depending on the tool:
 
-- Cursor / Grok Build: `.cursor/skills/code-review-and-tests/`, the four agent files in `.cursor/agents/`, `.cursor/hooks/log-prompt.mjs`, `.cursor/rules/prompt-log.mdc`, and the `beforeSubmitPrompt` entry that runs `log-prompt.mjs` in `.cursor/hooks.json` (or the whole file if it has nothing else).
-- Claude Code: `.claude/skills/code-review-and-tests/`, the four agent files in `.claude/agents/`, `.claude/hooks/log-prompt.mjs`, the `UserPromptSubmit` entry that runs `log-prompt.mjs` in `.claude/settings.json`, and the prompt-log block in `CLAUDE.md` (between the `code-review-and-tests:prompt-log` start and end markers).
-- Optional: the saved prompts in `.cursor/prompts/` and `.claude/prompts/`, the generated output in `.cursor/code-review-and-tests_data/` and `.claude/code-review-and-tests_data/`, and any `.gitignore` lines an older install added.
+- Cursor / Grok Build: `.cursor/skills/code-review-and-tests/` and the four agent files in `.cursor/agents/`.
+- Claude Code: `.claude/skills/code-review-and-tests/` and the four agent files in `.claude/agents/`.
+- Optional: the saved specs in `.cursor/prompts/` and `.claude/prompts/`, the generated output in `.cursor/code-review-and-tests_data/` and `.claude/code-review-and-tests_data/`, and any `.gitignore` lines an older install added.
 
-## Prompt log
+## Spec
 
-- **Saved on every prompt** to `<tool-dir>/prompts/<feature>.md` (`.cursor` or `.claude`), with a time and an id (`P-001`, `P-002`, ...). Ids never repeat in the folder. `_index.json` says which feature is active and has a one-line description of each feature.
-- **Feature by meaning, no keyword:** the hook always adds the prompt to the active feature. Then the agent (told by the always-on rule) checks what the prompt is about. A follow-up, small talk or a question about the tool stays where it is. If it belongs to an earlier feature, or starts a new one, the agent runs `node <tool-dir>/hooks/log-prompt.mjs --tool <cursor|claude> --switch "<name>" --move-last` (plus `--describe "<one line>"` for a new feature). That moves the prompt to the right file with the same id. A new file gets a carry-over summary from the previous feature only when that context still matters (`--carry-over`). The agent asks you only if it really can't tell.
-- **By hand:** run the same `--switch` command yourself to override, `--describe "<one line>"` to fix a description, or `--status` to see the index.
-- **First feature name:** your git branch name, or `general` on main/master. Small talk before any feature also lands there.
-- **Too big** (over 300 lines or 20 KB): old prompts move to `archive/`, the last 8 stay, and the agent rewrites them as a short "Requirements & decisions so far" list, keeping every rule and edge case.
-- Change the limits with environment variables `PROMPT_LOG_MAX_LINES`, `PROMPT_LOG_MAX_KB`, `PROMPT_LOG_KEEP`.
+- **Written at review start** to `<tool-dir>/prompts/<feature>.md` (`.cursor` or `.claude`). The orchestrator asks what the feature should do, and/or summarizes the requirements already in the conversation, then writes the file. Ids (`P-001`, `P-002`, ...) never repeat in the folder. `_index.json` says which feature is active and has a one-line description of each feature.
+- **If you give nothing** and the conversation has no requirements, the review continues with no stated spec. The agents then judge by names, docs and callers.
+- **File shape:** frontmatter, **Carry-over context**, **Requirements & decisions so far**, **Prompt log** (entries `### P-001 · <time> · orchestrator`). See `templates/prompt-log.template.md`.
 
 ## Run
 

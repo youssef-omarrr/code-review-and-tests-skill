@@ -1,6 +1,6 @@
 ---
 name: code-review-and-tests
-description: Run a team of subagents that read the per-feature prompt log (what the user asked for) as the spec, write node --test unit tests, do a static review (intent mismatch, logic, security, performance, maintainability, dependencies), merge everything into one ranked findings list, and then fix one finding per fixer after a human approves. Use when asked to "review this code", "audit this repo", "find bugs", "add tests", or "fix the findings" in a Node.js / JavaScript / TypeScript project.
+description: Run a team of subagents that first build a per-feature spec from what the user asked for, write node --test unit tests, do a static review (intent mismatch, logic, security, performance, maintainability, dependencies), merge everything into one ranked findings list, and then fix one finding per fixer after a human approves. Use when asked to "review this code", "audit this repo", "find bugs", "add tests", or "fix the findings" in a Node.js / JavaScript / TypeScript project.
 ---
 
 # Code review + tests (multi-agent)
@@ -13,10 +13,10 @@ You are the **orchestrator**. You don't review or fix code yourself. You start t
 
 The tool you run in decides, always. In this skill, `<tool-dir>` means:
 
-- **Cursor** (also Grok Build's Cursor setup): `.cursor/` → prompts in `.cursor/prompts/`, hook in `.cursor/hooks/`, skill in `.cursor/skills/`, agents in `.cursor/agents/`, rule in `.cursor/rules/`, generated output in `.cursor/code-review-and-tests_data/`.
-- **Claude Code**: `.claude/` → prompts in `.claude/prompts/`, hook in `.claude/hooks/`, skill in `.claude/skills/`, agents in `.claude/agents/`, rule in `CLAUDE.md`, generated output in `.claude/code-review-and-tests_data/`.
+- **Cursor** (also Grok Build's Cursor setup): `.cursor/` → spec in `.cursor/prompts/`, skill in `.cursor/skills/`, agents in `.cursor/agents/`, generated output in `.cursor/code-review-and-tests_data/`.
+- **Claude Code**: `.claude/` → spec in `.claude/prompts/`, skill in `.claude/skills/`, agents in `.claude/agents/`, generated output in `.claude/code-review-and-tests_data/`.
 
-Each hook config passes `--tool cursor` or `--tool claude`, so the hook only ever writes to its own tool's folder. The two logs are separate; never read or write the other tool's folder.
+The two spec folders are separate; never read or write the other tool's folder.
 
 ## Generated output: `<data>`
 
@@ -40,14 +40,14 @@ Keep tests, reports, `FINDINGS.md`, and `findings.json` in that folder, not at t
 
 Run the skill tests with `node --test "<data>/tests/**/*.test.js"` (use `*.test.mjs` or `*.test.ts` when those are the files you wrote). `node --test` with no path skips folders whose names start with `.`. A bare folder path can fail on newer Node, so pass a glob or the test files. From a test file, import app code with a path that climbs back to the project root (from `<data>/tests/` that is `../../../src/...`).
 
-## The prompt log (the spec)
+## The spec (written at review start)
 
-A hook saves every user prompt into one file per feature: `<tool-dir>/prompts/<feature>.md`, with `_index.json` naming the `active` feature and a one-line `description` of each feature. The hook does not edit `.gitignore`. Reviewers use the log to judge logic against what the user actually asked for.
+At the start of a review, **you** (the orchestrator) build the spec and write it into `<tool-dir>/prompts/<feature>.md`, with `_index.json` naming the `active` feature and a one-line `description` of each feature. Reviewers use that file to judge logic against what the user actually asked for.
 
-- **Capture (code):** `hooks/log-prompt.mjs` runs on every prompt (Cursor `beforeSubmitPrompt`, Claude Code `UserPromptSubmit`). It is plain Node with no AI: it adds the prompt to the **active** feature with the next id (`P-001`, `P-002`, ... unique across the whole folder), skips a double-fire, and never blocks or changes the prompt.
-- **Pick the feature (agent, by meaning):** at the start of each turn, the always-on rule (`rules/prompt-log.mdc` / `rules/CLAUDE.prompt-log.md`) has the agent compare the prompt with the active feature and with each feature's description. Same feature, small talk, or a question about the tool → leave it. Going back to an earlier feature → `node <tool-dir>/hooks/log-prompt.mjs --tool <tool> --switch "<slug>" --move-last`. New feature → the same with a new name plus `--describe "<one line>"`, and `--carry-over` only when the earlier feature's context still applies. The agent asks the user only when it is truly unclear. There is no keyword to type. In Claude Code the hook also hands the agent a short note with the new id, the feature list and the exact command; Cursor can't take that note, so there the agent reads `_index.json`.
-- **Manual override:** you can run the same `--switch` command yourself, and `--status` to see the index.
-- **Compact (code):** past ~300 lines or ~20 KB, the hook moves old entries to `archive/<feature>-<n>.md`, keeps the last 8, and sets `needs-summary: true`. The agent then folds the archived rules, edge cases and decisions into **Requirements & decisions so far**.
+- **Ask and/or summarize.** Ask the user what the feature should do (requirements, acceptance criteria, or past prompts they still have). Also summarize any stated requirements already in the current conversation. Use both when both exist. A later statement beats an earlier one.
+- **Write the file.** Pick a short feature slug (from the user's name for the work, the git branch if it is not `main`/`master`/`develop`/`dev`/`trunk`, or `general`). Create `<tool-dir>/prompts/` if needed. Write `<feature>.md` in the format of `templates/prompt-log.template.md`: frontmatter, **Carry-over context**, **Requirements & decisions so far**, **Prompt log**. Give each pasted or quoted user statement an id (`P-001`, `P-002`, ... unique across the whole folder). Put the distilled rules, edge cases, decisions and acceptance criteria in **Requirements & decisions so far**, each with its source id. Write `_index.json` (`version`, `active`, `lastId`, `features`) so the subagents can find the file.
+- **Reuse.** If `<tool-dir>/prompts/_index.json` already exists, read it. If the user asks to review a different feature, use that feature's file (match by its description) and update it with anything new from this conversation. If the file is already a clean summary, you can keep it.
+- **No stated spec.** If the user gives nothing and the conversation has no requirements, do not invent a spec. Carry on and tell the user the review has no stated spec; the subagents then judge by names, docs and callers.
 
 File format: `templates/prompt-log.template.md`.
 
@@ -66,10 +66,9 @@ The `tools:` line in each agent file limits tools in Claude Code. Cursor ignores
 
 ```mermaid
 flowchart TD
-    P[(.cursor or .claude/prompts/feature.md<br/>saved by hook on every prompt)] -.spec.-> B
-    A[User: review this code] --> B[Orchestrator: find scope + active feature]
-    B -->|needs-summary?| S[Summarize archive first]
-    S --> B
+    P[(.cursor or .claude/prompts/feature.md<br/>written by the orchestrator at review start)] -.spec.-> B
+    A[User: review this code] --> Q[Ask for requirements / summarize the conversation]
+    Q --> B[Orchestrator: write the spec + find scope]
     B --> C[test-writer]
     B --> D[static-reviewer]
     P -.spec.-> C
@@ -97,8 +96,8 @@ flowchart TD
    - **No git repo:** say so. Fixers then run one at a time in this folder (no worktrees), and you show before/after snippets instead of `git diff`.
    - **The skill's own files** (templates, scripts) are in `<tool-dir>/skills/code-review-and-tests/`. Call this `<skill>` below and give the full paths to subagents, because they don't run from the skill folder.
    - **Create `<data>`** if it is missing (`tests/` and `reports/fixes/` inside it). Give every subagent the full path of `<data>`.
-2. **Find the spec.** Read `<tool-dir>/prompts/_index.json` and take the active feature's file. If the user asks to review a different feature, use that feature's file instead (match by its description). If it has `needs-summary: true` or `needs-carryover: true`, do that first (see `rules/prompt-log.mdc`) so the subagents get a clean summary. If there is no prompt log, carry on and tell the user the review has no stated spec.
-3. **Run test-writer and static-reviewer in parallel.** Give each one the scope, the project facts from step 1, and the prompt log path from step 2. They don't depend on each other.
+2. **Build the spec.** Ask the user what the feature should do, and/or summarize the stated requirements from the current conversation. Write the result to `<tool-dir>/prompts/<feature>.md` (and `_index.json`) in the format of `templates/prompt-log.template.md`. If a spec file for this feature already exists, update it with anything new. If the user gives nothing and the conversation has no requirements, carry on and tell the user the review has no stated spec. Pass the spec path (or "no stated spec") to every subagent.
+3. **Run test-writer and static-reviewer in parallel.** Give each one the scope, the project facts from step 1, and the spec path from step 2. They don't depend on each other.
 4. **Run findings-lister** after both finish. If one report is missing, run it on the one that exists and say so.
    Then check its output: `node <skill>/scripts/check-findings.mjs <data>/findings.json`. If it prints problems, send them back to findings-lister to fix. Don't show the list to the human until it passes.
 5. **Stop. Show the human `<data>/FINDINGS.md`.** Ask which findings to fix and which are `wont-fix`. Do not start any fixer before this answer.
@@ -108,7 +107,7 @@ flowchart TD
    - **Rejected:** throw the change away (`git checkout -- .` in that worktree, or remove the worktree and branch) and set the finding back to `open` (or `wont-fix` if the human says so). Leave the tests in `<data>` as they were before that fixer.
 8. **Finish.** Run `node --test "<data>/tests/**/*.test.js"` (and the project's own test command, if it has one) and give a short summary: fixed, still open, wont-fix, and test results before vs after.
    - Tests for `wont-fix` findings still fail on purpose. Ask the human whether to keep them failing or mark them `{ todo: 'F-004 wont-fix' }`. Never delete them. They stay in `<data>` and are never committed.
-   - To check the fixes, run the whole flow again (step 3 onward). The old reports are stale after fixes, so test-writer and static-reviewer write new ones, and findings-lister keeps the old ids and statuses (see `agents/findings-lister.md`).
+   - To check the fixes, run the whole flow again (step 3 onward). The old reports are stale after fixes, so test-writer and static-reviewer write new ones, and findings-lister keeps the old ids and statuses (see `agents/findings-lister.md`). If the user adds new requirements, update the spec file first.
 
 ## Rules for running fixers in parallel
 
@@ -120,7 +119,7 @@ flowchart TD
   git worktree add ../fix-F-001 -b fix/F-001 review/<feature>
   # then copy <data> into the worktree (same relative path)
   ```
-  The prompts folder and the main checkout `<data>` are not committed, so they are **not** in the worktree until you copy the tests. Findings, reports, and the prompt log stay in the main checkout. That is why the fixer gets full paths to them there. The fixer edits tests in the **worktree** copy of `<data>/tests/`, so imports resolve to the worktree's source.
+  The prompts folder and the main checkout `<data>` are not committed, so they are **not** in the worktree until you copy the tests. Findings, reports, and the spec file stay in the main checkout. That is why the fixer gets full paths to them there. The fixer edits tests in the **worktree** copy of `<data>/tests/`, so imports resolve to the worktree's source.
   After the diff is approved: commit the app-code change in the worktree, copy updated tests back to the main checkout `<data>/tests/`, then in the main checkout run `git merge fix/F-001` (on `review/<feature>`), `git worktree remove ../fix-F-001` and `git branch -d fix/F-001`. If the merge conflicts, stop and ask the human. Never `git add` anything under `<data>`.
 - **A finding with `depends_on` starts only after its dependencies are merged**, and its worktree is created from the branch that has them.
 - **One writer for findings.json.** In parallel mode, fixers write their result to `<data>/reports/fixes/<id>.json` in the main checkout and do not edit `findings.json`. You (the orchestrator) copy each result's status into `<data>/findings.json` after merging. When a single fixer runs alone in the main checkout, it may update its own entry in `<data>/findings.json` directly.
@@ -131,15 +130,11 @@ flowchart TD
 ```text
 <project>/
   .cursor/                  Cursor only (Claude Code: .claude/, see below)
-    hooks.json              hook config: beforeSubmitPrompt -> node .cursor/hooks/log-prompt.mjs --tool cursor
-    hooks/log-prompt.mjs    saves each prompt; --switch / --describe / --status commands
-    rules/prompt-log.mdc    always-on rule: pick the feature by meaning, read/summarize the log
     skills/code-review-and-tests/   SKILL.md, scripts/, templates/
     agents/                 test-writer.md, static-reviewer.md, findings-lister.md, fixer.md
-    prompts/                prompt log (do not commit unless the user asks)
+    prompts/                spec written at review start (do not commit unless the user asks)
       _index.json           active feature, lastId, each feature's file, description, status, updated
       <feature>.md          carry-over, requirements summary, prompt log
-      archive/<feature>-1.md  old prompts moved out by compaction
     code-review-and-tests_data/   tests, reports, findings (do not commit unless the user asks)
       tests/                test-writer: *.test.js files (run with node --test "<data>/tests/**/*.test.js")
       reports/
@@ -148,11 +143,8 @@ flowchart TD
         fixes/F-001.json    fixer: result of one fix (parallel mode, written to the main checkout)
       FINDINGS.md           findings-lister: human-readable table
       findings.json         findings-lister: machine-readable list (schema below)
-  .claude/                  Claude Code only: same as .cursor/, except
-    settings.json           hook config: UserPromptSubmit -> node .../.claude/hooks/log-prompt.mjs --tool claude
-                            (no rules/ folder: the rule is pasted into CLAUDE.md)
+  .claude/                  Claude Code only: same as .cursor/
     code-review-and-tests_data/   same layout as under .cursor/
-  CLAUDE.md                 Claude Code only: includes rules/CLAUDE.prompt-log.md
 ```
 
 ## findings.json schema
@@ -189,7 +181,7 @@ The full JSON Schema is in `templates/findings.schema.json`, and `scripts/check-
 }
 ```
 
-`spec_reference` points at the prompt entry (the example is from Cursor; in Claude Code the file is under `.claude/prompts/`) that defines the intended behavior. It is required when `category` is `intent-mismatch` (code does something different from what the user asked).
+`spec_reference` points at the spec entry (the example is from Cursor; in Claude Code the file is under `.claude/prompts/`) that defines the intended behavior. It is required when `category` is `intent-mismatch` (code does something different from what the user asked).
 
 Severity: **critical** (security hole or data loss, fix before deploy), **high** (wrong results or crashes), **medium** (slow, fragile, or risky dependency), **low** (style, cleanup, info).
 
@@ -203,7 +195,7 @@ Category `test` is for a failing test that no static finding explains and whose 
 
 - Only the fixer edits app code, and only for one finding.
 - Use only your own tool's folder (`.cursor/` in Cursor, `.claude/` in Claude Code).
-- Read the prompt log before judging logic. Never edit old prompt entries. Do not edit `.gitignore`. Do not commit the prompts folder or `<data>` unless the user asks.
+- Read the spec file before judging logic. Never edit old prompt entries. Do not edit `.gitignore`. Do not commit the prompts folder or `<data>` unless the user asks.
 - Write tests, reports, and findings only under `<data>`. Never put them at the project root or in the project's own test folder.
 - Never weaken a test to make it pass.
 - Never install packages, push, or deploy without asking the human first.

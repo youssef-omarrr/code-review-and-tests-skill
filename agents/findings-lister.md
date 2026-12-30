@@ -31,7 +31,7 @@ The schema is `<skill>/templates/findings.schema.json`, where `<skill>` is `<too
 5. **Fill every field** for each finding (schema: `<skill>/templates/findings.schema.json`):
    - `explanation`: plain words, 1 to 3 sentences, no jargon
    - `evidence`: a list of `{ "type", "source", "detail" }` objects. `type` is `test`, `code`, `tool`, `data_flow` or `spec`. Turn the reviewer's `evidence` text into a `code` item and its `data_flow` text into a `data_flow` item; a failing test becomes a `test` item with expected vs actual in `detail`.
-   - `spec_reference`: copy it from the report (prompt file, entry id like `P-007` or `summary`, timestamp, exact quote). Required for `intent-mismatch`. Add it to a logic finding too when a prompt states the rule. The fixer uses it to know the intended behavior.
+   - `spec_reference`: copy it from the report (spec file, entry id like `P-007` or `summary`, timestamp, exact quote). Required for `intent-mismatch`. Add it to a logic finding too when the spec states the rule. The fixer uses it to know the intended behavior.
    - `suggested_fix`: the smallest change that fixes it
    - `acceptance_check`: which test must pass, and which command must run clean (the `command` from `<data>/reports/tests.json`, for example `node --test "<data>/tests/**/*.test.js"` or `npm audit --audit-level=high`). If there is no test yet, say which regression test the fixer should add.
    - `files_allowed`: the source file(s) plus the test file the fixer will add or change (the failing test's file, or `<data>/tests/<module>.test.js`). Keep it as small as possible. Dependency findings: `package.json` and the lockfile.
@@ -66,7 +66,7 @@ Scope: whole repo · Spec: <tool-dir>/prompts/checkout-flow.md · Tests: 12 run,
 - Must run in order: F-003 then F-004 (same file)
 ```
 
-Add a **Spec gaps** section from test-writer's `spec_gaps` (rules nobody could test, code the prompts never mention), if there are any.
+Add a **Spec gaps** section from test-writer's `spec_gaps` (rules nobody could test, code the spec never mentions), if there are any.
 
 Add the **Parallel plan** section: group findings that share a file in `files_allowed` or are linked by `depends_on` into ordered chains. Everything else can run in parallel.
 
